@@ -9,7 +9,7 @@ FloatingTranslation appends translations of language-service documentation to VS
 
 ## Features
 
-- Support Alibaba Cloud Machine Translation, Baidu Translate, and OpenAI-compatible services.
+- Support Alibaba Cloud Machine Translation, Baidu Translate, OpenAI-compatible services, and native Ollama.
 - Provide four translation scopes: full Hover, code block protection, service round-trip placeholders, and locally isolated placeholders.
 - Connect OpenAI-compatible services to remote endpoints or local model services, with a configurable full Chat Completions URL, model identifier, and additional translation preferences.
 - Reuse an in-progress task for the same Hover. Triggering translation again after a result is available deletes the matching cache entry and requests a new translation.
@@ -36,11 +36,12 @@ The following settings are available in VS Code:
 | `floating-translation.triggerModifier`               | Modifier for natural Hovers on Windows. Options are `ctrl`, `alt`, `shift`, and `meta`. The default is `shift`. |
 | `floating-translation.sourceLanguage`                | The source language code of the text to translate.                                                              |
 | `floating-translation.targetLanguage`                | The target language code for translations. When empty, the current VS Code display language is used.            |
-| `floating-translation.translationTool`               | The translation service currently in use: `aliyun`, `baidu`, or `openaiCompatible`.                             |
+| `floating-translation.translationTool`               | The translation service currently in use: `aliyun`, `baidu`, `openaiCompatible`, or `ollama`.                             |
 | `floating-translation.translationMode`               | Controls which content is sent to the translation service and how protected content is handled.                 |
 | `floating-translation.credentialStorage`             | The credential storage method: plain-text settings (`settings`) or encrypted storage (`secretStorage`).         |
 | `floating-translation.maxCacheCount`                 | The maximum number of translation cache entries stored for the current workspace. Must be at least `1`.         |
 | `floating-translation.generalPlatformCredentials`    | General translation platform request limits and credential settings.                                            |
+| `floating-translation.ollamaConfiguration.*` | Ollama base URL, model, system prompt, startup warmup, and keep-alive. |
 | `floating-translation.openAiCompatibleConfiguration` | Endpoint, API key, model, and additional translation preferences for an OpenAI-compatible service.              |
 
 ### `floating-translation.translationMode`
@@ -79,17 +80,37 @@ The translation cache is stored in VS Code `workspaceState`. It follows the curr
 
 Credentials in ordinary user settings are stored as plain text and must not be committed to version control. When a remote translation service is used, the text to translate is sent to the selected service and may incur charges. Review the service terms, log retention policy, and compliance requirements for your data.
 
+### Ollama settings
+
+Start Ollama, install a model, set `floating-translation.translationTool` to `ollama`, and enter the model name. The extension does not download models, send an API key, or read or migrate OpenAI-compatible settings for Ollama.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `floating-translation.ollamaConfiguration.endpoint` | `http://localhost:11434` | HTTP(S) base URL. The extension appends the API paths. |
+| `floating-translation.ollamaConfiguration.model` | `""` | Required installed model name, optionally including a tag. |
+| `floating-translation.ollamaConfiguration.customPrompt` | `""` | A nonempty trimmed value replaces the entire system prompt without variable substitution. |
+| `floating-translation.ollamaConfiguration.warmupOnStartup` | `false` | Preload asynchronously on activation. Enabling this takes effect on the next activation. |
+| `floating-translation.ollamaConfiguration.keepAlive` | `false` | Renew after warmup or the first successful translation. Cache hits trigger neither loading nor renewal. |
+
+The [native Chat API](https://docs.ollama.com/api/chat) processes one segment at a time. Each request contains only the system prompt and that segment, with `stream: false` and `think: false`. Some models cannot fully disable thinking. Warmup and renewal use [empty requests](https://docs.ollama.com/faq) to `/api/generate` without generating text. Translations wait for warmup and can proceed if it fails. Each load or translation times out after 120 seconds.
+
+With keep-alive enabled, loads, translations, and renewals request `keep_alive: "10m"`. Each success resets the two-minute renewal timer. Disabling keep-alive stops renewal, lets the current interval expire, and restores server defaults for future translations. Resident models consume RAM or VRAM.
+
+The extension checks [running models](https://docs.ollama.com/api/ps) before first use and skips warmup for resident models. On service, address, or model changes and normal deactivation, it attempts `keep_alive: 0` only for running models it believes it loaded. It skips unloading when the origin is unknown. Windows and applications share models. Later users cannot be identified reliably and may need to reload a model. Shutdown waits up to 1.5 seconds. After a crash or failed cleanup, server idle expiry applies and other clients may still renew. The extension never stops the Ollama process.
+
+Check listener access, model licensing, and resource usage. Remote endpoints receive the system prompt and source text. Review transport security, logging, retention, and costs before using one.
+
 ### Request scheduling and result reuse
 
 The extension identifies the current task by document version, Hover location, content digest, and translation configuration revision. Closing a Hover ends its provider's wait. An in-flight request may finish and populate the cache. Opening a Hover at another location, switching editors, editing the document, or changing translation configuration cancels the previous task.
 
 Turning off automatic mode cancels an unfinished automatic request. A request initiated or reused by a manual action can finish, and existing cache entries remain available.
 
-Completed translations are written to the workspace cache. If a forced refresh fails, the deleted translation stays out of the cache. Cache keys include the original Hover content digest, translation service, translation mode, source language, target language, and the OpenAI-compatible endpoint, model, and custom prompt. Credentials, credential storage method, QPS, and document version are not included.
+Completed translations are written to the workspace cache. If a forced refresh fails, the deleted translation stays out of the cache. Cache keys include the original Hover content digest, translation service, translation mode, source language, target language, and the endpoint, model, and custom prompt. Ollama uses its own settings and excludes both lifecycle switches. Credentials, credential storage method, QPS, and document version are not included.
 
 The cache uses a least recently used policy and retains at most `floating-translation.maxCacheCount` entries. Reducing the capacity immediately removes older entries. Running `Floating Translation: Clear Workspace Cache` clears both the persistent cache and the current process's most recent translation state.
 
-For content split into multiple segments, the extension stops scheduling segments that have not started after any segment fails or the task is terminated. The Baidu and OpenAI-compatible adapters use an abort signal to cancel in-flight HTTP requests. The Alibaba Cloud adapter stops subsequent scheduling and immediately ends the extension-side wait, but the current Alibaba Cloud SDK does not expose a public API for forcibly aborting requests that have already been sent. A small number of in-flight requests may therefore continue on the service side.
+For content split into multiple segments, the extension stops scheduling segments that have not started after any segment fails or the task is terminated. The Baidu, Ollama, and OpenAI-compatible adapters use an abort signal to cancel in-flight HTTP requests. The Alibaba Cloud adapter stops subsequent scheduling and immediately ends the extension-side wait, but the current Alibaba Cloud SDK does not expose a public API for forcibly aborting requests that have already been sent. A small number of in-flight requests may therefore continue on the service side.
 
 ### OpenAI-compatible services
 
@@ -182,7 +203,7 @@ The extension combines content returned by all Hover Providers at the most recen
 > [!WARNING]
 > **Extension output may contain text submitted for translation.**
 >
-> The `Floating Translation` output channel records the translation service, character count, and concurrency. When an OpenAI-compatible service is used, it also records the endpoint and model identifier. If a translation service loses a placeholder, diagnostic output includes the related source text and translation. Be mindful of the visibility and retention of VS Code output logs when processing sensitive content.
+> The `Floating Translation` output channel records the translation service, character count, and concurrency. When Ollama or an OpenAI-compatible service is used, it also records the endpoint and model identifier. If a translation service loses a placeholder, diagnostic output includes the related source text and translation. Be mindful of the visibility and retention of VS Code output logs when processing sensitive content.
 
 ## Development
 

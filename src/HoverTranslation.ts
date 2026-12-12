@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import type { TranslationMode, TriggerModifier } from "./@types/TranslationConfiguration";
 import type { TranslatableContent } from "./@types/TranslatableContent";
+import type { OllamaLifecycle } from "./modules/OllamaLifecycle";
 import { AggregationTranslation, hasTranslatableContent } from "./AggregationTranslation";
 import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
 import { output, outputChannelName } from "./Utils/output";
@@ -52,6 +53,7 @@ export function registerHoverTranslation(
    configTool: ConfigTool,
    cache: TranslationCache,
    isModifierPressed: (modifier: TriggerModifier) => boolean,
+   ollama: OllamaLifecycle,
 ): () => void {
    const sourceReads = new Set<string>();
    const extensionLifetime = new AbortController();
@@ -256,7 +258,7 @@ export function registerHoverTranslation(
       cancelRequest();
       const id = ++nextRequestId;
       const cancellation = new AbortController();
-      const task = AggregationTranslation(source.contents, configTool);
+      const task = AggregationTranslation(source.contents, configTool, ollama);
       const request: TranslationRequest = {
          id,
          key: session.key,
@@ -364,15 +366,20 @@ export function registerHoverTranslation(
    }
 
    function getCacheKey(contentKey: string, translationMode: TranslationMode): string {
+      const translationTool = configTool.getSelect("translationTool");
       return createTranslationCacheKey({
          contentKey,
-         translationTool: configTool.getSelect("translationTool"),
+         translationTool,
          translationMode,
          sourceLanguage: configTool.getSelect("sourceLanguage") || "auto",
          targetLanguage: configTool.getSelect("targetLanguage") || vscode.env.language,
-         openAiCompatibleEndpoint: configTool.getSelect("openAiCompatibleEndpoint"),
-         openAiCompatibleModel: configTool.getSelect("openAiCompatibleModel"),
-         customPrompt: configTool.getSelect("customPrompt"),
+         ...(translationTool === "ollama"
+            ? { ollama: configTool.getOllamaConfiguration() }
+            : {
+                 openAiCompatibleEndpoint: configTool.getSelect("openAiCompatibleEndpoint"),
+                 openAiCompatibleModel: configTool.getSelect("openAiCompatibleModel"),
+                 customPrompt: configTool.getSelect("customPrompt"),
+              }),
       });
    }
 }

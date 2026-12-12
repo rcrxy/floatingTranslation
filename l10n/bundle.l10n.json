@@ -1,4 +1,12 @@
 {
+   "Invalid Ollama base URL": "Invalid Ollama base URL",
+   "Configure the Ollama model first": "Configure the Ollama model first",
+   "Ollama request failed or timed out": "Ollama request failed or timed out",
+   "Ollama request failed with HTTP status: {status}": "Ollama request failed with HTTP status: {status}",
+   "Invalid or incomplete Ollama response": "Invalid or incomplete Ollama response",
+   "Text submitted to Ollama cannot be empty": "Text submitted to Ollama cannot be empty",
+   "Ollama lifecycle error: {error}": "Ollama lifecycle error: {error}",
+   "Ollama does not use extension credentials": "Ollama does not use extension credentials",
    "Cache persistence failed: {error}": "Cache persistence failed: {error}",
    "Failed to trim translation cache: {error}": "Failed to trim translation cache: {error}",
    "Failed to read Hover: {error}": "Failed to read Hover: {error}",

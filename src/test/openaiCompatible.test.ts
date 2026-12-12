@@ -1,6 +1,7 @@
 import * as assert from "node:assert/strict";
 import type { TranslationMode } from "../@types/TranslationConfiguration";
-import { OpenAiCompatibleTranslation, buildTranslationPrompt } from "../modules/openaiCompatible";
+import { buildTranslationPrompt } from "../Utils/TranslationPrompt";
+import { OpenAiCompatibleTranslation } from "../modules/openaiCompatible";
 
 suite("OpenAiCompatibleTranslation", () => {
    test("发送 Chat Completions 请求并保持输入顺序", async () => {

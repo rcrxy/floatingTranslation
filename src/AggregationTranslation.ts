@@ -6,7 +6,10 @@ import type { TranslatableContent, TranslatableContentValue, TranslationPlacehol
 import { AliyunTranslation } from "./modules/aliyun";
 import { BaiduTranslation } from "./modules/baidu";
 import { OpenAiCompatibleTranslation } from "./modules/openaiCompatible";
-import { ConfigTool } from "./Utils/ConfigTool";
+import type { OllamaLifecycle } from "./modules/OllamaLifecycle";
+import { OllamaTranslation, normalizeBase } from "./modules/ollama";
+import { buildTranslationPrompt } from "./Utils/TranslationPrompt";
+import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
 import { output } from "./Utils/output";
 import { restoreTranslationPlaceholders } from "./Utils/TranslatableContentAnalyzer";
 
@@ -28,7 +31,11 @@ type TranslationPlan = {
  * 根据当前配置创建翻译服务，并翻译分析器输出的全部内容。
  * 服务所需配置在这里注入，底层模块不直接依赖 VS Code 配置 API。
  */
-export function AggregationTranslation(contents: readonly TranslatableContent[], configTool: ConfigTool): TranslationTask {
+export function AggregationTranslation(
+   contents: readonly TranslatableContent[],
+   configTool: ConfigTool,
+   ollama: OllamaLifecycle,
+): TranslationTask {
    let provider: TranslationProvider | undefined;
    let terminated = false;
    const terminate = (): void => {
@@ -40,6 +47,24 @@ export function AggregationTranslation(contents: readonly TranslatableContent[],
    return { promise, terminate };
 
    async function startTranslation(): Promise<string> {
+      // Ollama 无需读取其他服务的配置和 SecretStorage。
+      if (configTool.getSelect("translationTool") === "ollama") {
+         const config = configTool.getOllamaConfiguration();
+         const mode = normalizeTranslationMode(configTool.getSelect("translationMode"));
+         const prompt = buildTranslationPrompt(
+            mode,
+            configTool.getSelect("sourceLanguage") || "auto",
+            configTool.getSelect("targetLanguage") || vscode.env.language,
+            config.customPrompt,
+         );
+         provider = new OllamaTranslation(ollama, prompt);
+         return translateContents(
+            contents,
+            createTranslationInvoker(provider, normalizeBase(config.endpoint), config.model),
+            mode,
+         );
+      }
+
       const configuration = await configTool.getAll();
 
       if (terminated) {

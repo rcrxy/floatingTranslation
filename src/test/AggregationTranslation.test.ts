@@ -2,6 +2,7 @@ import * as assert from "node:assert/strict";
 import type { FloatingTranslationConfiguration } from "../@types/TranslationConfiguration";
 import type { TranslatableContent, TranslationPlaceholder } from "../@types/TranslatableContent";
 import { AggregationTranslation, hasTranslatableContent, translateContents } from "../AggregationTranslation";
+import { OllamaLifecycle } from "../modules/OllamaLifecycle";
 import type { ConfigTool } from "../Utils/ConfigTool";
 
 suite("AggregationTranslation", () => {
@@ -11,9 +12,14 @@ suite("AggregationTranslation", () => {
          resolveConfiguration = resolve;
       });
       const configTool = {
+         getSelect: () => "baidu",
          getAll: () => configurationPromise,
-      } as ConfigTool;
-      const task = AggregationTranslation([{ sourceText: "Text", value: [createValue("Text")] }], configTool);
+      } as unknown as ConfigTool;
+      const task = AggregationTranslation(
+         [{ sourceText: "Text", value: [createValue("Text")] }],
+         configTool,
+         new OllamaLifecycle((error) => assert.fail(String(error))),
+      );
 
       task.terminate();
       resolveConfiguration({

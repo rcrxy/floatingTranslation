@@ -4,6 +4,15 @@ import { output, outputChannelName } from "./Utils/output";
 import { TranslationCache } from "./Utils/TranslationCache";
 import { createModifierReader, loadWindowsKeyState } from "./Utils/ModifierState";
 import { registerHoverTranslation } from "./HoverTranslation";
+import { OllamaLifecycle } from "./modules/OllamaLifecycle";
+
+let lifecycle: OllamaLifecycle | undefined;
+
+export async function deactivate(): Promise<void> {
+   const active = lifecycle;
+   lifecycle = undefined;
+   await active?.shutdown();
+}
 
 /** 注册 Hover 交互和凭据管理命令。 */
 export function activate(context: vscode.ExtensionContext): void {
@@ -36,11 +45,25 @@ export function activate(context: vscode.ExtensionContext): void {
         })
       : () => false;
 
-   const invalidateHover = registerHoverTranslation(context, configTool, translationCache, readModifier);
+   const ollama = new OllamaLifecycle((error) => {
+      if (lifecycle === ollama) {
+         output.appendLine(vscode.l10n.t("Ollama lifecycle error: {error}", { error: formatError(error) }));
+      }
+   });
+   lifecycle = ollama;
+   const readOllama = () =>
+      configTool.getSelect("translationTool") === "ollama" ? configTool.getOllamaConfiguration() : undefined;
+   let ollamaConfig = readOllama();
+   ollama.configure(ollamaConfig, true);
+   const invalidateHover = registerHoverTranslation(context, configTool, translationCache, readModifier, ollama);
 
    // 输入框只负责收集凭据，实际存储位置由 ConfigTool 根据用户设置决定。
    const configureCredentialsCommand = vscode.commands.registerCommand("floatingTranslation.configureCredentials", async () => {
       const translationTool = configTool.getSelect("translationTool");
+      if (translationTool === "ollama") {
+         void vscode.window.showInformationMessage(vscode.l10n.t("Ollama does not use extension credentials"));
+         return;
+      }
 
       if (translationTool === "openaiCompatible") {
          const apiKey = await vscode.window.showInputBox({
@@ -145,6 +168,10 @@ export function activate(context: vscode.ExtensionContext): void {
    // 清理命令仅操作扩展的加密存储，不修改用户维护的明文设置。
    const clearCredentialsCommand = vscode.commands.registerCommand("floatingTranslation.clearCredentials", async () => {
       const translationTool = configTool.getSelect("translationTool");
+      if (translationTool === "ollama") {
+         void vscode.window.showInformationMessage(vscode.l10n.t("Ollama does not use extension credentials"));
+         return;
+      }
 
       if (translationTool !== "aliyun" && translationTool !== "baidu" && translationTool !== "openaiCompatible") {
          void vscode.window.showErrorMessage(
@@ -204,7 +231,34 @@ export function activate(context: vscode.ExtensionContext): void {
    });
 
    const configurationChangeSubscription = vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration("floating-translation")) {
+      if (!event.affectsConfiguration("floating-translation")) return;
+      const affects = (key: string) => event.affectsConfiguration("floating-translation." + key);
+      const previous = ollamaConfig;
+      if (affects("translationTool") || affects("ollamaConfiguration")) {
+         ollamaConfig = readOllama();
+         ollama.configure(ollamaConfig);
+      }
+
+      // 单独修改生命周期选项时，保留当前翻译及 Hover；其他平台无需响应 Ollama 设置。
+      const ollamaChanged =
+         previous?.endpoint !== ollamaConfig?.endpoint ||
+         previous?.model !== ollamaConfig?.model ||
+         previous?.customPrompt !== ollamaConfig?.customPrompt;
+      if (
+         ollamaChanged ||
+         !affects("ollamaConfiguration") ||
+         [
+            "translationTool",
+            "translationMode",
+            "sourceLanguage",
+            "targetLanguage",
+            "triggerModifier",
+            "maxCacheCount",
+            "credentialStorage",
+            "generalPlatformCredentials",
+            "openAiCompatibleConfiguration",
+         ].some(affects)
+      ) {
          invalidateHover();
       }
 

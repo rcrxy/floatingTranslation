@@ -9,7 +9,7 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 
 ## 功能
 
-- 支持阿里云机器翻译、百度翻译开放平台和 OpenAI 兼容服务。
+- 支持阿里云机器翻译、百度翻译开放平台、OpenAI 兼容服务和 Ollama 原生服务。
 - 支持完整 Hover、代码块保护、平台回传占位符和本地隔离占位符四种翻译尺度。
 - OpenAI 兼容服务可以连接远程接口或本地模型服务，并支持自定义完整 Chat Completions 请求地址、模型标识符和附加翻译偏好。
 - 同一 Hover 的翻译仍在执行时会复用当前任务。已有译文时再次触发会删除匹配缓存并重新请求翻译。
@@ -36,11 +36,12 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 | `floating-translation.triggerModifier`               | Windows 自然 Hover 的翻译辅助键。可选 `ctrl`、`alt`、`shift`、`meta`，默认为 `shift`。 |
 | `floating-translation.sourceLanguage`                | 待翻译文本的源语言代码。                                                               |
 | `floating-translation.targetLanguage`                | 译文的目标语言代码；留空时使用 VS Code 当前显示语言。                                  |
-| `floating-translation.translationTool`               | 当前使用的翻译服务，可选 `aliyun`、`baidu` 或 `openaiCompatible`。                     |
+| `floating-translation.translationTool`               | 当前使用的翻译服务，可选 `aliyun`、`baidu`、`openaiCompatible` 或 `ollama`。                     |
 | `floating-translation.translationMode`               | 控制发送给翻译服务的内容范围和受保护内容的处理方式。                                   |
 | `floating-translation.credentialStorage`             | 凭据存储方式，可选明文设置 `settings` 或加密存储 `secretStorage`。                     |
 | `floating-translation.maxCacheCount`                 | 当前工作区最多保存的翻译缓存条目数，必须大于或等于 `1`。                               |
 | `floating-translation.generalPlatformCredentials`    | 一般翻译开发平台请求上限与凭据配置。                                                   |
+| `floating-translation.ollamaConfiguration.*` | Ollama 基础地址、模型、系统提示词、启动预加载和持续保活。 |
 | `floating-translation.openAiCompatibleConfiguration` | OpenAI 兼容服务的请求地址、API Key、模型和附加翻译偏好配置。                           |
 
 ### `floating-translation.translationMode`
@@ -81,17 +82,37 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 
 普通用户设置中的凭据以明文形式保存，不应提交到版本控制。使用远程翻译服务时，待翻译文本会发送给当前选择的服务，并可能产生费用；请根据实际数据处理要求核对服务条款、日志留存和合规要求。
 
+### Ollama 设置
+
+先启动 Ollama 并安装模型。将 `floating-translation.translationTool` 设为 `ollama`，再填写模型名称。扩展不下载模型、不发送 API Key，也不读取或迁移 OpenAI 兼容服务的配置。
+
+| 设置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `floating-translation.ollamaConfiguration.endpoint` | `http://localhost:11434` | HTTP(S) 基础地址，扩展自动追加 API 路径。 |
+| `floating-translation.ollamaConfiguration.model` | `""` | 必填，使用已安装的模型名称，可带标签。 |
+| `floating-translation.ollamaConfiguration.customPrompt` | `""` | 去除首尾空白后，非空内容完整替换内置系统提示词，不展开变量。 |
+| `floating-translation.ollamaConfiguration.warmupOnStartup` | `false` | 扩展激活时异步预加载。运行中开启该选项在下次激活时生效。 |
+| `floating-translation.ollamaConfiguration.keepAlive` | `false` | 预加载成功或首次实际翻译成功后持续续期。缓存命中不会触发加载或续期。 |
+
+扩展使用 [原生 Chat API](https://docs.ollama.com/api/chat) 串行翻译片段，每次只发送系统提示词和当前片段，设置 `stream: false` 和 `think: false`。能否彻底关闭思考取决于模型。预加载和续期使用 [空请求](https://docs.ollama.com/faq) 调用 `/api/generate`，不生成文本。预加载期间翻译排队等待，预加载失败仍可翻译。单次加载或翻译超时为 120 秒。
+
+开启保活后，加载、翻译和续期请求使用 `keep_alive: "10m"`，成功后重新计时，空闲 2 分钟后续期。关闭后停止续期，已发出的保活按原期限到期，后续翻译使用服务端默认空闲策略。模型常驻会占用内存或显存。
+
+扩展首次使用前检查 [运行中的模型](https://docs.ollama.com/api/ps)，跳过已加载模型的预加载。切换服务、地址、模型或正常停用时，仅对判断为本扩展加载且仍在运行的模型尝试发送 `keep_alive: 0`。来源不明时跳过卸载。多个窗口和应用共享模型，无法精确识别后续使用者，其他客户端可能需要重新加载。退出清理最多等待 1.5 秒，异常退出或清理失败时依赖服务端空闲策略，其他客户端仍可续期。扩展不会结束 Ollama 进程。
+
+请确认 Ollama 监听地址和访问权限，核对模型许可。远程地址会收到待翻译文本及系统提示词，请使用可信服务并检查传输安全、日志留存和费用。
+
 ### 请求调度与结果复用
 
 扩展使用文档版本、Hover 位置、内容摘要和翻译配置修订号识别当前任务。关闭 Hover 会结束对应 Provider 的等待。已发出的请求可继续完成并写入缓存，打开其他位置的 Hover、切换编辑器、编辑文档或更改翻译配置会终止旧任务。
 
 关闭自动模式会取消尚未完成的自动任务。手动触发或已被手动触发复用的任务可以继续，已有缓存仍可使用。
 
-成功翻译的最终组装文本会写入工作区持久缓存。强制刷新失败时，已删除的旧译文不会恢复。缓存键包含原始 Hover 内容摘要、翻译平台、翻译模式、源语言、目标语言，以及 OpenAI 兼容服务的 Endpoint、模型和自定义提示词。凭据、凭据存储方式、QPS 和文档版本不进入缓存键。
+成功翻译的最终组装文本会写入工作区持久缓存。强制刷新失败时，已删除的旧译文不会恢复。缓存键包含原始 Hover 内容摘要、翻译平台、翻译模式、源语言、目标语言，以及服务地址、模型和自定义提示词。Ollama 使用独立配置计算缓存键，两个生命周期选项不参与计算。凭据、凭据存储方式、QPS 和文档版本不进入缓存键。
 
 缓存使用最近最少使用策略，最多保留 `floating-translation.maxCacheCount` 条目。设置容量变小时会立即裁剪旧条目；执行 `Floating Translation: Clear Workspace Cache` 会清空持久缓存和当前进程中的最近译文状态。
 
-对拆分后的多段内容，任一片段失败或任务被终止后，扩展会停止调度尚未开始的片段。百度和 OpenAI 兼容适配器会通过取消信号中止在途 HTTP 请求。阿里云适配器会停止后续调度并立即结束扩展侧等待，但当前使用的阿里云 SDK 不支持通过公开接口强制中止已经发出的底层请求，因此少量在途请求仍可能在服务端继续执行。
+对拆分后的多段内容，任一片段失败或任务被终止后，扩展会停止调度尚未开始的片段。百度、Ollama 和 OpenAI 兼容适配器会通过取消信号中止在途 HTTP 请求。阿里云适配器会停止后续调度并立即结束扩展侧等待，但当前使用的阿里云 SDK 不支持通过公开接口强制中止已经发出的底层请求，因此少量在途请求仍可能在服务端继续执行。
 
 ### OpenAI 兼容服务
 
@@ -182,7 +203,7 @@ OpenAI 兼容请求使用非流式响应，单次请求超时为 30 秒，并以
 > [!WARNING]
 > **项目输出可能包含待翻译文本。**
 >
-> “悬浮翻译”输出通道会记录翻译服务、字符数和并发数量；使用 OpenAI 兼容服务时还会记录请求地址和模型标识符。如果翻译服务丢失占位符，诊断信息会包含相关原文和译文。处理敏感内容时应注意 VS Code 输出日志的可见范围和留存方式。
+> “悬浮翻译”输出通道会记录翻译服务、字符数和并发数量；使用 Ollama 或 OpenAI 兼容服务时还会记录请求地址和模型标识符。如果翻译服务丢失占位符，诊断信息会包含相关原文和译文。处理敏感内容时应注意 VS Code 输出日志的可见范围和留存方式。
 
 ## 开发
 

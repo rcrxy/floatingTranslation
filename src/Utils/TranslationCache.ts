@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type * as vscode from "vscode";
-import type { TranslationMode } from "../@types/TranslationConfiguration";
+import type { OllamaConfiguration, TranslationMode } from "../@types/TranslationConfiguration";
 
 export const defaultTranslationCacheCount = 300;
 
@@ -13,9 +13,10 @@ export interface TranslationCacheContext {
    readonly translationMode: TranslationMode;
    readonly sourceLanguage: string;
    readonly targetLanguage: string;
-   readonly openAiCompatibleEndpoint: string;
-   readonly openAiCompatibleModel: string;
-   readonly customPrompt: string;
+   readonly openAiCompatibleEndpoint?: string;
+   readonly openAiCompatibleModel?: string;
+   readonly customPrompt?: string;
+   readonly ollama?: Pick<OllamaConfiguration, "endpoint" | "model" | "customPrompt">;
 }
 
 interface StoredTranslationCache {
@@ -38,9 +39,17 @@ export function createTranslationCacheKey(context: TranslationCacheContext): str
       translationMode: context.translationMode,
       sourceLanguage: context.sourceLanguage,
       targetLanguage: context.targetLanguage,
-      openAiCompatibleEndpoint: context.openAiCompatibleEndpoint,
-      openAiCompatibleModel: context.openAiCompatibleModel,
-      customPrompt: context.customPrompt,
+      ...(context.translationTool === "ollama"
+         ? {
+              endpoint: context.ollama?.endpoint,
+              model: context.ollama?.model,
+              customPrompt: context.ollama?.customPrompt,
+           }
+         : {
+              openAiCompatibleEndpoint: context.openAiCompatibleEndpoint,
+              openAiCompatibleModel: context.openAiCompatibleModel,
+              customPrompt: context.customPrompt,
+           }),
    };
 
    return createHash("sha256").update(JSON.stringify(keyInput), "utf8").digest("hex");

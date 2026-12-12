@@ -1,0 +1,137 @@
+import * as vscode from "vscode";
+import type { TranslationProvider } from "../@types/TranslationProvider";
+import type { OllamaConfiguration } from "../@types/TranslationConfiguration";
+import type { OllamaLifecycle } from "./OllamaLifecycle";
+import { getConcurrentRequestCount, mapWithConcurrency } from "../Utils/ConcurrentRequestExecutor";
+
+interface OllamaResponse {
+   readonly done?: boolean;
+   readonly message?: { readonly content?: unknown };
+   readonly models?: unknown;
+   readonly error?: unknown;
+}
+
+export function normalizeBase(value: string): string {
+   const url = URL.parse(value);
+   if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password || /[?#]/.test(value)) {
+      throw new Error(vscode.l10n.t("Invalid Ollama base URL"));
+   }
+   return url.href.replace(/\/+$/, "");
+}
+
+export class OllamaApi {
+   public readonly endpoint: string;
+   public readonly model: string;
+
+   public constructor(
+      config: OllamaConfiguration,
+      private readonly send: typeof fetch = fetch,
+   ) {
+      this.endpoint = normalizeBase(config.endpoint);
+      this.model = config.model;
+      if (!this.model) throw new Error(vscode.l10n.t("Configure the Ollama model first"));
+   }
+
+   /** 未写标签时，Ollama 返回的运行名称通常包含 :latest。 */
+   public async isLoaded(signal: AbortSignal): Promise<boolean> {
+      const { models } = await this.request("ps", signal);
+      if (!Array.isArray(models)) throw invalidResponse();
+      const expected = canonicalName(this.model);
+      return models.some((item) => {
+         const names: unknown[] = [item?.model, item?.name].filter(Boolean);
+         if (!names.length) throw invalidResponse();
+         return names.some((name) => {
+            if (typeof name !== "string" || !name.trim()) throw invalidResponse();
+            return canonicalName(name) === expected;
+         });
+      });
+   }
+
+   public async load(signal: AbortSignal, keepAlive: boolean): Promise<void> {
+      await this.request("generate", signal, { keep_alive: keepAlive ? "10m" : undefined });
+   }
+
+   public async unload(signal: AbortSignal): Promise<void> {
+      await this.request("generate", signal, { keep_alive: 0 });
+   }
+
+   public async chat(prompt: string, text: string, signal: AbortSignal, keepAlive: boolean): Promise<string> {
+      const result = await this.request("chat", signal, {
+         messages: [
+            { role: "system", content: prompt },
+            { role: "user", content: text },
+         ],
+         think: false,
+         keep_alive: keepAlive ? "10m" : undefined,
+      });
+      const content = result.message?.content;
+      if (typeof content !== "string" || !content.trim()) throw invalidResponse();
+      return content.trim();
+   }
+
+   private async request(path: "ps" | "generate" | "chat", signal: AbortSignal, fields?: object): Promise<OllamaResponse> {
+      signal.throwIfAborted();
+      const timeout = AbortSignal.timeout(path === "ps" ? 3000 : 120_000);
+      const response = await this.send(`${this.endpoint}/api/${path}`, {
+         method: fields ? "POST" : "GET",
+         redirect: "error",
+         headers: fields ? { "Content-Type": "application/json" } : undefined,
+         body: fields ? JSON.stringify({ model: this.model, stream: false, ...fields }) : undefined,
+         signal: AbortSignal.any([signal, timeout]),
+      }).catch((cause) => {
+         signal.throwIfAborted();
+         throw new Error(vscode.l10n.t("Ollama request failed or timed out"), { cause });
+      });
+      if (!response.ok) {
+         throw new Error(vscode.l10n.t("Ollama request failed with HTTP status: {status}", { status: response.status }));
+      }
+      const result = (await response.json().catch(() => {
+         signal.throwIfAborted();
+         throw invalidResponse();
+      })) as OllamaResponse;
+      if (!result || result.error || (fields && result.done !== true)) throw invalidResponse();
+      return result;
+   }
+}
+
+function canonicalName(value: string): string {
+   const name = value
+      .toLowerCase()
+      .replace(/^registry\.ollama\.ai\//, "")
+      .replace(/^library\//, "");
+   return name.slice(name.lastIndexOf("/") + 1).includes(":") ? name : name + ":latest";
+}
+
+function invalidResponse(): Error {
+   return new Error(vscode.l10n.t("Invalid or incomplete Ollama response"));
+}
+
+export class OllamaTranslation implements TranslationProvider {
+   public readonly serviceName = "Ollama";
+   private readonly cancellation = new AbortController();
+
+   public constructor(
+      private readonly lifecycle: OllamaLifecycle,
+      private readonly prompt: string,
+   ) {}
+
+   public getConcurrentRequestCount(count: number): number {
+      return getConcurrentRequestCount(count, 1);
+   }
+
+   public terminate(): void {
+      this.cancellation.abort(new Error(vscode.l10n.t("The translation request was terminated")));
+   }
+
+   public invoke(texts: readonly string[]): Promise<string[]> {
+      return mapWithConcurrency(
+         texts,
+         1,
+         async (text, signal) => {
+            if (!text.trim()) throw new Error(vscode.l10n.t("Text submitted to Ollama cannot be empty"));
+            return this.lifecycle.translate(this.prompt, text.trim(), signal);
+         },
+         { signal: this.cancellation.signal },
+      );
+   }
+}

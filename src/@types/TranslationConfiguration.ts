@@ -7,6 +7,14 @@ export type TranslationMode = "fullText" | "codeBlocks" | "remotePlaceholders" |
 /** 在自然 Hover 触发时检测的单个辅助键。 */
 export type TriggerModifier = "ctrl" | "alt" | "shift" | "meta";
 
+export interface OllamaConfiguration {
+   readonly endpoint: string;
+   readonly model: string;
+   readonly customPrompt: string;
+   readonly warmupOnStartup: boolean;
+   readonly keepAlive: boolean;
+}
+
 /** 扩展运行一次翻译所需的完整配置快照。 */
 export interface FloatingTranslationConfiguration {
    /** 当前选用的翻译服务标识。 */

@@ -3,6 +3,7 @@ import type {
    ConfigurationName,
    CredentialStorage,
    FloatingTranslationConfiguration,
+   OllamaConfiguration,
    TranslationMode,
    TriggerModifier,
 } from "../@types/TranslationConfiguration";
@@ -149,6 +150,21 @@ export class ConfigTool {
       }
 
       return vscode.workspace.getConfiguration(configurationSection).get<string>(name, defaultValues[name]).trim();
+   }
+
+   public getOllamaConfiguration(): OllamaConfiguration {
+      const settings = vscode.workspace.getConfiguration("floating-translation.ollamaConfiguration");
+      const text = (key: string, fallback = "") => {
+         const value = settings.get<unknown>(key);
+         return typeof value === "string" ? value.trim() : fallback;
+      };
+      return {
+         endpoint: text("endpoint", "http://localhost:11434"),
+         model: text("model"),
+         customPrompt: text("customPrompt"),
+         warmupOnStartup: settings.get("warmupOnStartup") === true,
+         keepAlive: settings.get("keepAlive") === true,
+      };
    }
 
    /** 读取当前工作区的缓存容量，并将无效值回退到默认值。 */
