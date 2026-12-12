@@ -7,6 +7,25 @@ export type TranslationMode = "fullText" | "codeBlocks" | "remotePlaceholders" |
 /** 在自然 Hover 触发时检测的单个辅助键。 */
 export type TriggerModifier = "ctrl" | "alt" | "shift" | "meta";
 
+export type ThinkingMode = "off" | "on" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "default";
+
+/** 两类聊天接口共用采样字段名，但请求中的嵌套位置不同。 */
+export interface ModelParameters {
+   readonly sampling: {
+      readonly temperature?: number;
+      readonly top_k?: number;
+      readonly top_p?: number;
+   };
+   readonly think: ThinkingMode;
+}
+
+export interface OllamaConfiguration {
+   readonly endpoint: string;
+   readonly model: string;
+   readonly warmupOnStartup: boolean;
+   readonly keepAlive: boolean;
+}
+
 /** 扩展运行一次翻译所需的完整配置快照。 */
 export interface FloatingTranslationConfiguration {
    /** 当前选用的翻译服务标识。 */
@@ -35,8 +54,6 @@ export interface FloatingTranslationConfiguration {
    readonly sourceLanguage: string;
    /** 翻译请求使用的目标语言代码，空值表示跟随 VS Code 显示语言。 */
    readonly targetLanguage: string;
-   /** 预留给支持提示词的翻译服务使用。 */
-   readonly customPrompt: string;
 }
 
 /** 可以通过 ConfigTool 直接读写的字符串配置项。 */

@@ -3,6 +3,9 @@ import type {
    ConfigurationName,
    CredentialStorage,
    FloatingTranslationConfiguration,
+   OllamaConfiguration,
+   ModelParameters,
+   ThinkingMode,
    TranslationMode,
    TriggerModifier,
 } from "../@types/TranslationConfiguration";
@@ -14,9 +17,8 @@ type GeneralPlatformCredentialName = Exclude<CredentialName, "openAiCompatibleAp
 interface GeneralPlatformCredentials extends Readonly<Record<GeneralPlatformCredentialName, string>> {
    readonly QPS: number;
 }
-type OpenAiCompatibleConfigurationName =
-   "openAiCompatibleEndpoint" | "openAiCompatibleApiKey" | "openAiCompatibleModel" | "customPrompt";
-type OpenAiCompatibleConfiguration = Readonly<Record<OpenAiCompatibleConfigurationName, string>>;
+
+export const defaultTranslationMode: TranslationMode = "codeBlocks";
 
 const configurationSection = "floating-translation";
 const generalPlatformCredentialsSetting = "generalPlatformCredentials";
@@ -42,12 +44,17 @@ const generalPlatformCredentialNames = new Set<ConfigurationName>([
    "baiduAppId",
    "baiduAppKey",
 ]);
-const openAiCompatibleConfigurationNames = new Set<ConfigurationName>([
-   "openAiCompatibleEndpoint",
-   "openAiCompatibleApiKey",
-   "openAiCompatibleModel",
-   "customPrompt",
-]);
+const openAiCompatibleKeys: Partial<Record<ConfigurationName, string>> = {
+   openAiCompatibleEndpoint: "endpoint",
+   openAiCompatibleApiKey: "apiKey",
+   openAiCompatibleModel: "model",
+};
+
+function settingPath(name: ConfigurationName): string {
+   const key = openAiCompatibleKeys[name];
+   return key ? `${openAiCompatibleConfigurationSetting}.${key}` : name;
+}
+
 const defaultGeneralPlatformCredentials: GeneralPlatformCredentials = {
    QPS: 50,
    aliyunAccessKeyId: "",
@@ -55,16 +62,10 @@ const defaultGeneralPlatformCredentials: GeneralPlatformCredentials = {
    baiduAppId: "",
    baiduAppKey: "",
 };
-const defaultOpenAiCompatibleConfiguration: OpenAiCompatibleConfiguration = {
-   openAiCompatibleEndpoint: "",
-   openAiCompatibleApiKey: "",
-   openAiCompatibleModel: "",
-   customPrompt: "",
-};
 // 代码侧默认值与 package.json 保持一致，确保配置清单异常时仍有确定行为。
 const defaultValues: FloatingTranslationConfiguration = {
    translationTool: "aliyun",
-   translationMode: "localPlaceholders",
+   translationMode: defaultTranslationMode,
    credentialStorage: "settings",
    aliyunAccessKeyId: "",
    aliyunAccessKeySecret: "",
@@ -76,7 +77,6 @@ const defaultValues: FloatingTranslationConfiguration = {
    openAiCompatibleModel: "",
    sourceLanguage: "auto",
    targetLanguage: "",
-   customPrompt: "",
 };
 
 /**
@@ -103,7 +103,6 @@ export class ConfigTool {
          openAiCompatibleModel,
          sourceLanguage,
          targetLanguage,
-         customPrompt,
       ] = await this.many([
          "translationTool",
          "translationMode",
@@ -117,7 +116,6 @@ export class ConfigTool {
          "openAiCompatibleModel",
          "sourceLanguage",
          "targetLanguage",
-         "customPrompt",
       ]);
 
       return {
@@ -134,7 +132,6 @@ export class ConfigTool {
          openAiCompatibleModel,
          sourceLanguage,
          targetLanguage,
-         customPrompt,
       };
    }
 
@@ -144,11 +141,39 @@ export class ConfigTool {
          return this.getGeneralPlatformCredentials()[name as GeneralPlatformCredentialName];
       }
 
-      if (openAiCompatibleConfigurationNames.has(name)) {
-         return this.getOpenAiCompatibleConfiguration()[name as OpenAiCompatibleConfigurationName];
-      }
+      const value = vscode.workspace.getConfiguration(configurationSection).get<unknown>(settingPath(name));
+      return typeof value === "string" ? value.trim() : defaultValues[name];
+   }
 
-      return vscode.workspace.getConfiguration(configurationSection).get<string>(name, defaultValues[name]).trim();
+   /** 两个 AI 服务共用翻译偏好，连接信息与模型生命周期单独读取。 */
+   public getModelConfiguration(mode: TranslationMode): { customPrompt: string; parameters: ModelParameters } {
+      const settings = vscode.workspace.getConfiguration("floating-translation.modelParameters");
+      const prompt = vscode.workspace.getConfiguration("floating-translation.prompts").get<unknown>(mode);
+      const number = (key: string) => {
+         const value = settings.get<unknown>(key);
+         return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+      };
+      return {
+         customPrompt: typeof prompt === "string" ? prompt.trim() : "",
+         parameters: {
+            sampling: { temperature: number("temperature"), top_k: number("topK"), top_p: number("topP") },
+            think: normalizeThinkingMode(settings.get("think")),
+         },
+      };
+   }
+
+   public getOllamaConfiguration(): OllamaConfiguration {
+      const settings = vscode.workspace.getConfiguration("floating-translation.ollamaConfiguration");
+      const text = (key: string, fallback = "") => {
+         const value = settings.get<unknown>(key);
+         return typeof value === "string" ? value.trim() : fallback;
+      };
+      return {
+         endpoint: text("endpoint", "http://localhost:11434"),
+         model: text("model"),
+         warmupOnStartup: settings.get("warmupOnStartup") === true,
+         keepAlive: settings.get("keepAlive") === true,
+      };
    }
 
    /** 读取当前工作区的缓存容量，并将无效值回退到默认值。 */
@@ -250,25 +275,6 @@ export class ConfigTool {
       }
    }
 
-   /** 从聚合设置中读取 OpenAI 兼容服务配置，并将无效字段回退为空字符串。 */
-   private getOpenAiCompatibleConfiguration(): OpenAiCompatibleConfiguration {
-      const configuredValues = vscode.workspace
-         .getConfiguration(configurationSection)
-         .get<Partial<Record<OpenAiCompatibleConfigurationName, unknown>>>(openAiCompatibleConfigurationSetting, {});
-
-      return {
-         openAiCompatibleEndpoint: getConfigurationValue("openAiCompatibleEndpoint"),
-         openAiCompatibleApiKey: getConfigurationValue("openAiCompatibleApiKey"),
-         openAiCompatibleModel: getConfigurationValue("openAiCompatibleModel"),
-         customPrompt: getConfigurationValue("customPrompt"),
-      };
-
-      function getConfigurationValue(name: OpenAiCompatibleConfigurationName): string {
-         const value = configuredValues[name] ?? defaultOpenAiCompatibleConfiguration[name];
-         return typeof value === "string" ? value.trim() : "";
-      }
-   }
-
    /** 所有普通设置统一写入用户级配置，避免凭据落入工作区文件。 */
    private async updateSetting(name: ConfigurationName, value: string): Promise<void> {
       if (generalPlatformCredentialNames.has(name)) {
@@ -279,15 +285,9 @@ export class ConfigTool {
          return;
       }
 
-      if (openAiCompatibleConfigurationNames.has(name)) {
-         await this.updateOpenAiCompatibleConfiguration({
-            ...this.getOpenAiCompatibleConfiguration(),
-            [name]: value,
-         });
-         return;
-      }
-
-      await vscode.workspace.getConfiguration(configurationSection).update(name, value, vscode.ConfigurationTarget.Global);
+      await vscode.workspace
+         .getConfiguration(configurationSection)
+         .update(settingPath(name), value, vscode.ConfigurationTarget.Global);
    }
 
    /** 将完整的常规平台凭据对象写入用户级设置。 */
@@ -296,16 +296,25 @@ export class ConfigTool {
          .getConfiguration(configurationSection)
          .update(generalPlatformCredentialsSetting, credentials, vscode.ConfigurationTarget.Global);
    }
+}
 
-   /** 将完整的 OpenAI 兼容服务配置对象写入用户级设置。 */
-   private async updateOpenAiCompatibleConfiguration(configuration: OpenAiCompatibleConfiguration): Promise<void> {
-      await vscode.workspace
-         .getConfiguration(configurationSection)
-         .update(openAiCompatibleConfigurationSetting, configuration, vscode.ConfigurationTarget.Global);
+function normalizeThinkingMode(value: unknown): ThinkingMode {
+   switch (value) {
+      case "on":
+      case "low":
+      case "medium":
+      case "high":
+      case "default":
+      case "minimal":
+      case "xhigh":
+      case "max":
+         return value;
+      default:
+         return "off";
    }
 }
 
-/** 将未知设置值回退到不会把占位符发送给第三方服务的默认模式。 */
+/** 未识别的翻译尺度沿用扩展清单中的默认模式。 */
 export function normalizeTranslationMode(value: string): TranslationMode {
    switch (value) {
       case "fullText":
@@ -314,6 +323,6 @@ export function normalizeTranslationMode(value: string): TranslationMode {
       case "localPlaceholders":
          return value;
       default:
-         return "localPlaceholders";
+         return defaultTranslationMode;
    }
 }

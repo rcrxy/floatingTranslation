@@ -1,6 +1,6 @@
 {
    "name": "floating-translation",
-   "displayName": "%extension.displayName%",
+   "displayName": "Floating Translation",
    "description": "%extension.description%",
    "version": "0.0.8",
    "publisher": "zeco",
@@ -71,186 +71,342 @@
          {
             "command": "floatingTranslation.trigger",
             "key": "shift shift",
-            "when": "editorHoverVisible && config.floating-translation.triggerModifier == shift"
+            "when": "editorHoverVisible && config.floating-translation.enableModifierDoubleTap && config.floating-translation.triggerModifier == shift"
          },
          {
             "command": "floatingTranslation.trigger",
             "key": "ctrl ctrl",
-            "when": "editorHoverVisible && config.floating-translation.triggerModifier == ctrl"
+            "when": "editorHoverVisible && config.floating-translation.enableModifierDoubleTap && config.floating-translation.triggerModifier == ctrl"
          },
          {
             "command": "floatingTranslation.trigger",
             "key": "alt alt",
-            "when": "editorHoverVisible && config.floating-translation.triggerModifier == alt"
+            "when": "editorHoverVisible && config.floating-translation.enableModifierDoubleTap && config.floating-translation.triggerModifier == alt"
          },
          {
             "command": "floatingTranslation.trigger",
             "key": "meta meta",
-            "when": "editorHoverVisible && config.floating-translation.triggerModifier == meta"
+            "when": "editorHoverVisible && config.floating-translation.enableModifierDoubleTap && config.floating-translation.triggerModifier == meta"
          },
          {
             "command": "floatingTranslation.toggleAutoTranslation",
             "key": "ctrl+alt+shift+t"
          }
       ],
-      "configuration": {
-         "title": "%configuration.title%",
-         "properties": {
-            "floating-translation.triggerModifier": {
-               "type": "string",
-               "enum": [
-                  "ctrl",
-                  "alt",
-                  "shift",
-                  "meta"
-               ],
-               "default": "shift",
-               "scope": "application",
-               "markdownDescription": "%configuration.triggerModifier.description%",
-               "order": -1
-            },
-            "floating-translation.sourceLanguage": {
-               "type": "string",
-               "default": "auto",
-               "scope": "application",
-               "description": "%configuration.sourceLanguage.description%",
-               "order": 0
-            },
-            "floating-translation.targetLanguage": {
-               "type": "string",
-               "default": "",
-               "scope": "application",
-               "markdownDescription": "%configuration.targetLanguage.description%",
-               "order": 1
-            },
-            "floating-translation.translationTool": {
-               "type": "string",
-               "enum": [
-                  "aliyun",
-                  "baidu",
-                  "openaiCompatible"
-               ],
-               "enumItemLabels": [
-                  "%configuration.translationTool.aliyun%",
-                  "%configuration.translationTool.baidu%",
-                  "%configuration.translationTool.openAiCompatible%"
-               ],
-               "default": "aliyun",
-               "scope": "application",
-               "description": "%configuration.translationTool.description%",
-               "order": 2
-            },
-            "floating-translation.translationMode": {
-               "type": "string",
-               "enum": [
-                  "fullText",
-                  "codeBlocks",
-                  "remotePlaceholders",
-                  "localPlaceholders"
-               ],
-               "enumItemLabels": [
-                  "%configuration.translationMode.fullText%",
-                  "%configuration.translationMode.codeBlocks%",
-                  "%configuration.translationMode.remotePlaceholders%",
-                  "%configuration.translationMode.localPlaceholders%"
-               ],
-               "enumDescriptions": [
-                  "%configuration.translationMode.fullText.description%",
-                  "%configuration.translationMode.codeBlocks.description%",
-                  "%configuration.translationMode.remotePlaceholders.description%",
-                  "%configuration.translationMode.localPlaceholders.description%"
-               ],
-               "default": "codeBlocks",
-               "scope": "application",
-               "description": "%configuration.translationMode.description%",
-               "order": 3
-            },
-            "floating-translation.maxCacheCount": {
-               "type": "integer",
-               "minimum": 1,
-               "default": 300,
-               "scope": "window",
-               "description": "%configuration.maxCacheCount.description%",
-               "order": 5
-            },
-            "floating-translation.credentialStorage": {
-               "type": "string",
-               "enum": [
-                  "settings",
-                  "secretStorage"
-               ],
-               "enumItemLabels": [
-                  "%configuration.credentialStorage.settings%",
-                  "%configuration.credentialStorage.secretStorage%"
-               ],
-               "default": "settings",
-               "scope": "application",
-               "markdownDescription": "%configuration.credentialStorage.description%",
-               "order": 4
-            },
-            "floating-translation.generalPlatformCredentials": {
-               "type": "object",
-               "default": {
-                  "QPS": 50,
-                  "aliyunAccessKeyId": "",
-                  "aliyunAccessKeySecret": "",
-                  "baiduAppId": "",
-                  "baiduAppKey": ""
+      "configuration": [
+         {
+            "title": "Floating Translation",
+            "properties": {
+               "floating-translation.triggerModifier": {
+                  "type": "string",
+                  "enum": [
+                     "ctrl",
+                     "alt",
+                     "shift",
+                     "meta"
+                  ],
+                  "default": "shift",
+                  "scope": "application",
+                  "markdownDescription": "%configuration.triggerModifier.description%",
+                  "order": -2
                },
-               "properties": {
-                  "QPS": {
-                     "type": "integer",
-                     "minimum": 1,
-                     "default": 50,
-                     "markdownDescription": "%configuration.generalPlatformCredentials.qps.description%"
-                  },
-                  "aliyunAccessKeyId": {
-                     "type": "string"
-                  },
-                  "aliyunAccessKeySecret": {
-                     "type": "string"
-                  },
-                  "baiduAppId": {
-                     "type": "string"
-                  },
-                  "baiduAppKey": {
-                     "type": "string"
-                  }
+               "floating-translation.enableModifierDoubleTap": {
+                  "type": "boolean",
+                  "default": true,
+                  "scope": "application",
+                  "markdownDescription": "%configuration.enableModifierDoubleTap.description%",
+                  "order": -1
                },
-               "additionalProperties": false,
-               "scope": "application",
-               "markdownDescription": "%configuration.generalPlatformCredentials.description%",
-               "order": 6
-            },
-            "floating-translation.openAiCompatibleConfiguration": {
-               "type": "object",
-               "default": {
-                  "openAiCompatibleEndpoint": "",
-                  "openAiCompatibleApiKey": "",
-                  "openAiCompatibleModel": "",
-                  "customPrompt": ""
+               "floating-translation.sourceLanguage": {
+                  "type": "string",
+                  "default": "auto",
+                  "scope": "application",
+                  "description": "%configuration.sourceLanguage.description%",
+                  "order": 0
                },
-               "properties": {
-                  "openAiCompatibleEndpoint": {
-                     "type": "string"
-                  },
-                  "openAiCompatibleApiKey": {
-                     "type": "string"
-                  },
-                  "openAiCompatibleModel": {
-                     "type": "string"
-                  },
-                  "customPrompt": {
-                     "type": "string"
-                  }
+               "floating-translation.targetLanguage": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "markdownDescription": "%configuration.targetLanguage.description%",
+                  "order": 1
                },
-               "additionalProperties": false,
-               "scope": "application",
-               "markdownDescription": "%configuration.openAiCompatibleConfiguration.description%",
-               "order": 6
+               "floating-translation.translationTool": {
+                  "type": "string",
+                  "enum": [
+                     "aliyun",
+                     "baidu",
+                     "openaiCompatible",
+                     "ollama"
+                  ],
+                  "enumItemLabels": [
+                     "%configuration.translationTool.aliyun%",
+                     "%configuration.translationTool.baidu%",
+                     "%configuration.translationTool.openAiCompatible%",
+                     "%configuration.translationTool.ollama%"
+                  ],
+                  "default": "aliyun",
+                  "scope": "application",
+                  "description": "%configuration.translationTool.description%",
+                  "order": 2
+               },
+               "floating-translation.translationMode": {
+                  "type": "string",
+                  "enum": [
+                     "fullText",
+                     "codeBlocks",
+                     "remotePlaceholders",
+                     "localPlaceholders"
+                  ],
+                  "enumItemLabels": [
+                     "%configuration.translationMode.fullText%",
+                     "%configuration.translationMode.codeBlocks%",
+                     "%configuration.translationMode.remotePlaceholders%",
+                     "%configuration.translationMode.localPlaceholders%"
+                  ],
+                  "enumDescriptions": [
+                     "%configuration.translationMode.fullText.description%",
+                     "%configuration.translationMode.codeBlocks.description%",
+                     "%configuration.translationMode.remotePlaceholders.description%",
+                     "%configuration.translationMode.localPlaceholders.description%"
+                  ],
+                  "default": "codeBlocks",
+                  "scope": "application",
+                  "description": "%configuration.translationMode.description%",
+                  "order": 3
+               },
+               "floating-translation.maxCacheCount": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 300,
+                  "scope": "window",
+                  "description": "%configuration.maxCacheCount.description%",
+                  "order": 5
+               },
+               "floating-translation.credentialStorage": {
+                  "type": "string",
+                  "enum": [
+                     "settings",
+                     "secretStorage"
+                  ],
+                  "enumItemLabels": [
+                     "%configuration.credentialStorage.settings%",
+                     "%configuration.credentialStorage.secretStorage%"
+                  ],
+                  "default": "settings",
+                  "scope": "application",
+                  "markdownDescription": "%configuration.credentialStorage.description%",
+                  "order": 4
+               },
+               "floating-translation.generalPlatformCredentials": {
+                  "type": "object",
+                  "default": {
+                     "QPS": 50,
+                     "aliyunAccessKeyId": "",
+                     "aliyunAccessKeySecret": "",
+                     "baiduAppId": "",
+                     "baiduAppKey": ""
+                  },
+                  "properties": {
+                     "QPS": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 50,
+                        "markdownDescription": "%configuration.generalPlatformCredentials.qps.description%"
+                     },
+                     "aliyunAccessKeyId": {
+                        "type": "string"
+                     },
+                     "aliyunAccessKeySecret": {
+                        "type": "string"
+                     },
+                     "baiduAppId": {
+                        "type": "string"
+                     },
+                     "baiduAppKey": {
+                        "type": "string"
+                     }
+                  },
+                  "additionalProperties": false,
+                  "scope": "application",
+                  "markdownDescription": "%configuration.generalPlatformCredentials.description%",
+                  "order": 6
+               }
+            }
+         },
+         {
+            "id": "floating-translation.modelParameters",
+            "title": "%configuration.modelParameters.title%",
+            "order": 7,
+            "properties": {
+               "floating-translation.modelParameters.temperature": {
+                  "type": [
+                     "number",
+                     "null"
+                  ],
+                  "default": null,
+                  "minimum": 0,
+                  "scope": "application",
+                  "markdownDescription": "%configuration.modelParameters.temperature.description%",
+                  "order": 1
+               },
+               "floating-translation.modelParameters.topK": {
+                  "type": [
+                     "integer",
+                     "null"
+                  ],
+                  "default": null,
+                  "minimum": 0,
+                  "scope": "application",
+                  "markdownDescription": "%configuration.modelParameters.topK.description%",
+                  "order": 2
+               },
+               "floating-translation.modelParameters.topP": {
+                  "type": [
+                     "number",
+                     "null"
+                  ],
+                  "default": null,
+                  "minimum": 0,
+                  "maximum": 1,
+                  "scope": "application",
+                  "markdownDescription": "%configuration.modelParameters.topP.description%",
+                  "order": 3
+               },
+               "floating-translation.modelParameters.think": {
+                  "type": "string",
+                  "default": "off",
+                  "scope": "application",
+                  "markdownDescription": "%configuration.modelParameters.think.description%",
+                  "order": 4,
+                  "enum": [
+                     "off",
+                     "on",
+                     "minimal",
+                     "low",
+                     "medium",
+                     "high",
+                     "xhigh",
+                     "max",
+                     "default"
+                  ],
+                  "enumItemLabels": [
+                     "%configuration.modelParameters.think.off%",
+                     "%configuration.modelParameters.think.on%",
+                     "%configuration.modelParameters.think.minimal%",
+                     "%configuration.modelParameters.think.low%",
+                     "%configuration.modelParameters.think.medium%",
+                     "%configuration.modelParameters.think.high%",
+                     "%configuration.modelParameters.think.xhigh%",
+                     "%configuration.modelParameters.think.max%",
+                     "%configuration.modelParameters.think.default%"
+                  ]
+               }
+            }
+         },
+         {
+            "id": "floating-translation.prompts",
+            "title": "%configuration.prompts.title%",
+            "order": 8,
+            "properties": {
+               "floating-translation.prompts.fullText": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "editPresentation": "multilineText",
+                  "markdownDescription": "%configuration.prompts.fullText.description%",
+                  "order": 1
+               },
+               "floating-translation.prompts.codeBlocks": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "editPresentation": "multilineText",
+                  "markdownDescription": "%configuration.prompts.codeBlocks.description%",
+                  "order": 2
+               },
+               "floating-translation.prompts.remotePlaceholders": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "editPresentation": "multilineText",
+                  "markdownDescription": "%configuration.prompts.remotePlaceholders.description%",
+                  "order": 3
+               },
+               "floating-translation.prompts.localPlaceholders": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "editPresentation": "multilineText",
+                  "markdownDescription": "%configuration.prompts.localPlaceholders.description%",
+                  "order": 4
+               }
+            }
+         },
+         {
+            "id": "floating-translation.ollamaConfiguration",
+            "title": "%configuration.ollamaConfiguration.title%",
+            "order": 9,
+            "properties": {
+               "floating-translation.ollamaConfiguration.endpoint": {
+                  "type": "string",
+                  "default": "http://localhost:11434",
+                  "description": "%configuration.ollamaConfiguration.endpoint.description%",
+                  "scope": "application",
+                  "order": 1
+               },
+               "floating-translation.ollamaConfiguration.model": {
+                  "type": "string",
+                  "default": "",
+                  "description": "%configuration.ollamaConfiguration.model.description%",
+                  "scope": "application",
+                  "order": 2
+               },
+               "floating-translation.ollamaConfiguration.warmupOnStartup": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "%configuration.ollamaConfiguration.warmupOnStartup.description%",
+                  "scope": "application",
+                  "order": 3
+               },
+               "floating-translation.ollamaConfiguration.keepAlive": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "%configuration.ollamaConfiguration.keepAlive.description%",
+                  "scope": "application",
+                  "order": 4
+               }
+            }
+         },
+         {
+            "id": "floating-translation.openAiCompatibleConfiguration",
+            "title": "%configuration.openAiCompatibleConfiguration.title%",
+            "order": 10,
+            "properties": {
+               "floating-translation.openAiCompatibleConfiguration.endpoint": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "markdownDescription": "%configuration.openAiCompatibleConfiguration.endpoint.description%",
+                  "order": 1
+               },
+               "floating-translation.openAiCompatibleConfiguration.apiKey": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "markdownDescription": "%configuration.openAiCompatibleConfiguration.apiKey.description%",
+                  "order": 2
+               },
+               "floating-translation.openAiCompatibleConfiguration.model": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "markdownDescription": "%configuration.openAiCompatibleConfiguration.model.description%",
+                  "order": 3
+               }
             }
          }
-      }
+      ]
    },
    "scripts": {
       "vscode:prepublish": "npm run package",
@@ -262,7 +418,6 @@
       "pretest": "npm run compile-tests && npm run compile && npm run lint",
       "lint": "eslint src",
       "format": "prettier . --write",
-      "format:check": "prettier . --check",
       "test": "vscode-test",
       "vsix": "vsce package"
    },

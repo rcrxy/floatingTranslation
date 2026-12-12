@@ -9,7 +9,7 @@ FloatingTranslation appends translations of language-service documentation to VS
 
 ## Features
 
-- Support Alibaba Cloud Machine Translation, Baidu Translate, and OpenAI-compatible services.
+- Support Alibaba Cloud Machine Translation, Baidu Translate, OpenAI-compatible services, and native Ollama.
 - Provide four translation scopes: full Hover, code block protection, service round-trip placeholders, and locally isolated placeholders.
 - Connect OpenAI-compatible services to remote endpoints or local model services, with a configurable full Chat Completions URL, model identifier, and additional translation preferences.
 - Reuse an in-progress task for the same Hover. Triggering translation again after a result is available deletes the matching cache entry and requests a new translation.
@@ -23,7 +23,7 @@ Select a translation service in VS Code settings and configure its parameters, c
 
 - **Modifier-key translation (default).** On Windows, hold `Shift` and move the pointer onto the symbol. On a cache miss, the extension starts translating and appends the result to the same Hover. You can release the key while translation is in progress.
 - **Automatic translation.** Click the translation mode in the status bar or press `Ctrl+Alt+Shift+T` to toggle it. Opening a Hover checks the cache and starts translating immediately on a miss. This mode applies for the lifetime of the current VS Code window.
-- **Keyboard shortcuts and retranslation.** While the Hover is visible, quickly press the configured modifier twice (default `Shift Shift`) or press `Ctrl+Alt+T`. Both invoke the same command and discard a matching cache entry when retranslating. Use `Ctrl+Alt+T` if the operating system intercepts the modifier.
+- **Keyboard shortcuts and retranslation.** By default, while the Hover is visible, quickly press the configured modifier twice (default `Shift Shift`) or press `Ctrl+Alt+T`. Both invoke the same command and discard a matching cache entry when retranslating. Use `Ctrl+Alt+T` if the operating system intercepts the modifier.
 
 An ordinary Hover shows the original documentation and any matching workspace cache entry. You can rebind `floatingTranslation.trigger` and `floatingTranslation.toggleAutoTranslation` in VS Code Keyboard Shortcuts.
 
@@ -31,17 +31,21 @@ The status bar shows “Translating…” while a request is in progress, then r
 
 The following settings are available in VS Code:
 
-| Setting                                              | Description                                                                                                     |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `floating-translation.triggerModifier`               | Modifier for natural Hovers on Windows. Options are `ctrl`, `alt`, `shift`, and `meta`. The default is `shift`. |
-| `floating-translation.sourceLanguage`                | The source language code of the text to translate.                                                              |
-| `floating-translation.targetLanguage`                | The target language code for translations. When empty, the current VS Code display language is used.            |
-| `floating-translation.translationTool`               | The translation service currently in use: `aliyun`, `baidu`, or `openaiCompatible`.                             |
-| `floating-translation.translationMode`               | Controls which content is sent to the translation service and how protected content is handled.                 |
-| `floating-translation.credentialStorage`             | The credential storage method: plain-text settings (`settings`) or encrypted storage (`secretStorage`).         |
-| `floating-translation.maxCacheCount`                 | The maximum number of translation cache entries stored for the current workspace. Must be at least `1`.         |
-| `floating-translation.generalPlatformCredentials`    | General translation platform request limits and credential settings.                                            |
-| `floating-translation.openAiCompatibleConfiguration` | Endpoint, API key, model, and additional translation preferences for an OpenAI-compatible service.              |
+| Setting                                                | Description                                                                                                                 |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `floating-translation.triggerModifier`                 | Modifier for natural Hovers on Windows. Options are `ctrl`, `alt`, `shift`, and `meta`. The default is `shift`.             |
+| `floating-translation.enableModifierDoubleTap`         | Enable double-tap translation while a Hover is visible (default `true`). Hold-to-translate and `Ctrl+Alt+T` are unaffected. |
+| `floating-translation.sourceLanguage`                  | The source language code of the text to translate.                                                                          |
+| `floating-translation.targetLanguage`                  | The target language code for translations. When empty, the current VS Code display language is used.                        |
+| `floating-translation.translationTool`                 | The translation service currently in use: `aliyun`, `baidu`, `openaiCompatible`, or `ollama`.                               |
+| `floating-translation.translationMode`                 | Controls which content is sent to the translation service and how protected content is handled.                             |
+| `floating-translation.credentialStorage`               | The credential storage method: plain-text settings (`settings`) or encrypted storage (`secretStorage`).                     |
+| `floating-translation.maxCacheCount`                   | The maximum number of translation cache entries stored for the current workspace. Must be at least `1`.                     |
+| `floating-translation.generalPlatformCredentials`      | General translation platform request limits and credential settings.                                                        |
+| `floating-translation.modelParameters.*`               | Sampling and thinking settings shared by Ollama and OpenAI-compatible services.                                             |
+| `floating-translation.prompts.*`                       | Mode-specific system prompts shared by Ollama and OpenAI-compatible services.                                               |
+| `floating-translation.ollamaConfiguration.*`           | Ollama base URL, model, startup warmup and keep-alive.                                                                      |
+| `floating-translation.openAiCompatibleConfiguration.*` | OpenAI-compatible endpoint, API key and model.                                                                              |
 
 ### `floating-translation.translationMode`
 
@@ -62,16 +66,15 @@ The following settings are available in VS Code:
 | `baiduAppId`            | The Baidu Translate App ID. Read when credential storage is `settings`.                                   |
 | `baiduAppKey`           | The Baidu Translate secret key. Read when credential storage is `settings`.                               |
 
-### `floating-translation.openAiCompatibleConfiguration`
+### OpenAI-compatible settings
 
-| Field                      | Description                                                                                                               |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `openAiCompatibleEndpoint` | The complete HTTP or HTTPS Chat Completions URL. The extension does not append a request path automatically.              |
-| `openAiCompatibleApiKey`   | The API key for the OpenAI-compatible service. Read when credential storage is `settings`.                                |
-| `openAiCompatibleModel`    | The model identifier used by the target service. It must match the service's model list.                                  |
-| `customPrompt`             | A complete custom system prompt. When non-empty, it fully replaces the built-in prompt for the current translation scope. |
+| Field                                                         | Description                                                                                                  |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `floating-translation.openAiCompatibleConfiguration.endpoint` | The complete HTTP or HTTPS Chat Completions URL. The extension does not append a request path automatically. |
+| `floating-translation.openAiCompatibleConfiguration.apiKey`   | The API key for the OpenAI-compatible service. Read when credential storage is `settings`.                   |
+| `floating-translation.openAiCompatibleConfiguration.model`    | The model identifier used by the target service. It must match the service's model list.                     |
 
-When `credentialStorage` is `settings`, the extension reads credentials from the two combined configuration objects. When `credentialStorage` is `secretStorage`, first select a translation service and then run `Floating Translation: Configure Credentials` from the Command Palette to write credentials for that service to `SecretStorage`. `QPS` is always read from `generalPlatformCredentials`. The OpenAI-compatible endpoint, model identifier, and custom prompt are always read from `openAiCompatibleConfiguration`.
+When `credentialStorage` is `settings`, the extension reads credentials from `generalPlatformCredentials` or `openAiCompatibleConfiguration.apiKey`, depending on the service. When `credentialStorage` is `secretStorage`, first select a translation service and then run `Floating Translation: Configure Credentials` from the Command Palette to write credentials for that service to `SecretStorage`. `QPS` is always read from `generalPlatformCredentials`. The OpenAI-compatible endpoint and model identifier are always read from `openAiCompatibleConfiguration`.
 
 Changing the credential storage method only changes where credentials are read from; it does not migrate or delete existing values. Run `Floating Translation: Clear Credentials` to clear encrypted credentials for the current service or all services. This command does not modify any values in ordinary user settings.
 
@@ -79,23 +82,79 @@ The translation cache is stored in VS Code `workspaceState`. It follows the curr
 
 Credentials in ordinary user settings are stored as plain text and must not be committed to version control. When a remote translation service is used, the text to translate is sent to the selected service and may incur charges. Review the service terms, log retention policy, and compliance requirements for your data.
 
+### Shared AI model settings
+
+The following four settings use the prefix `floating-translation.modelParameters.`. Ollama and OpenAI-compatible services share these preferences while retaining separate endpoints and model names. Remote services receive the shared custom prompt too. Keep sensitive information out of it.
+
+| Setting suffix | Default | Ollama request field  | OpenAI-compatible request field                                            |
+| -------------- | ------- | --------------------- | -------------------------------------------------------------------------- |
+| `temperature`  | `null`  | `options.temperature` | `temperature`                                                              |
+| `topK`         | `null`  | `options.top_k`       | `top_k`                                                                    |
+| `topP`         | `null`  | `options.top_p`       | `top_p`                                                                    |
+| `think`        | `"off"` | `think`               | `reasoning_effort`, `think`, `thinking.type`, `extra_body.enable_thinking` |
+
+Blank sampling values are omitted. Explicit zeros are sent. Both services share the selected thinking mode. The selection affects translation cache keys and is excluded from warmup, renewal, and unload requests.
+
+- `off` (the initial setting) requests no thinking. Ollama receives `think: false`. OpenAI-compatible requests also send `reasoning_effort: "none"` and `extra_body.thinking_budget: 0`.
+- `on` requests thinking without specifying effort.
+- The selected effort level (`minimal`, `low`, `medium`, `high`, `xhigh`, or `max`) is sent unchanged through Ollama's `think` or the OpenAI-compatible `reasoning_effort`.
+- `default` omits all thinking parameters and leaves the choice to the server.
+
+The extension only writes these parameters to requests. Endpoints or models may ignore, override, or reject them, particularly vendor extensions such as `top_k` and thinking switches. The extension does not probe for support or retry without parameters.
+
+### Ollama settings
+
+Start Ollama, install a model, set `floating-translation.translationTool` to `ollama`, and enter the model name. The extension does not download models, send an API key, or read or migrate OpenAI-compatible settings for Ollama.
+
+| Setting                                                    | Default                  | Description                                                                                             |
+| ---------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `floating-translation.ollamaConfiguration.endpoint`        | `http://localhost:11434` | HTTP(S) base URL. The extension appends the API paths.                                                  |
+| `floating-translation.ollamaConfiguration.model`           | `""`                     | Required installed model name, optionally including a tag.                                              |
+| `floating-translation.ollamaConfiguration.warmupOnStartup` | `false`                  | Preload asynchronously on activation. Enabling this takes effect on the next activation.                |
+| `floating-translation.ollamaConfiguration.keepAlive`       | `false`                  | Renew after warmup or the first successful translation. Cache hits trigger neither loading nor renewal. |
+
+The [native Chat API](https://docs.ollama.com/api/chat) processes one segment at a time. Each request contains only the system prompt and that segment, with `stream: false` and, by default, `think: false`. Some models cannot fully disable thinking. Warmup and renewal use [empty requests](https://docs.ollama.com/faq) to `/api/generate` without generating text. Translations wait for warmup and can proceed if it fails. Each load or translation times out after 120 seconds.
+
+With keep-alive enabled, loads, translations, and renewals request `keep_alive: "10m"`. Each success resets the two-minute renewal timer. Disabling keep-alive stops renewal, lets the current interval expire, and restores server defaults for future translations. Resident models consume RAM or VRAM.
+
+Each translation task checks [`GET /api/ps`](https://docs.ollama.com/api/ps) once for all segments, without polling. If the model is absent, the extension first waits for a separate empty `/api/generate` request. If the status check fails, it still tries to translate directly.
+
+A manual translation that waits over 500 ms for model loading or startup warmup displays a notification until loading finishes or the task is cancelled. Automatic translation, background warmup and renewal stay silent. Hovers use VS Code’s default asynchronous behavior.
+
+On service, address, or model changes and normal deactivation, it attempts `keep_alive: 0` only for running models it believes it loaded. It skips unloading when the origin is unknown. Windows and applications share models. Later users cannot be identified reliably and may need to reload a model. Shutdown waits up to 1.5 seconds. After a crash or failed cleanup, server idle expiry applies and other clients may still renew. The extension never stops the Ollama process.
+
+Check listener access, model licensing, and resource usage. Remote endpoints receive the system prompt and source text. Review transport security, logging, retention, and costs before using one.
+
 ### Request scheduling and result reuse
 
 The extension identifies the current task by document version, Hover location, content digest, and translation configuration revision. Closing a Hover ends its provider's wait. An in-flight request may finish and populate the cache. Opening a Hover at another location, switching editors, editing the document, or changing translation configuration cancels the previous task.
 
 Turning off automatic mode cancels an unfinished automatic request. A request initiated or reused by a manual action can finish, and existing cache entries remain available.
 
-Completed translations are written to the workspace cache. If a forced refresh fails, the deleted translation stays out of the cache. Cache keys include the original Hover content digest, translation service, translation mode, source language, target language, and the OpenAI-compatible endpoint, model, and custom prompt. Credentials, credential storage method, QPS, and document version are not included.
+Completed translations are written to the workspace cache. If a forced refresh fails, the deleted translation stays out of the cache. Cache keys include the original Hover content digest, translation service, translation mode, source language, target language, and, for AI services, the active endpoint, model, active prompt, sampling parameters and thinking mode. Both Ollama lifecycle switches are excluded. Credentials, credential storage method, QPS, and document version are not included.
 
 The cache uses a least recently used policy and retains at most `floating-translation.maxCacheCount` entries. Reducing the capacity immediately removes older entries. Running `Floating Translation: Clear Workspace Cache` clears both the persistent cache and the current process's most recent translation state.
 
-For content split into multiple segments, the extension stops scheduling segments that have not started after any segment fails or the task is terminated. The Baidu and OpenAI-compatible adapters use an abort signal to cancel in-flight HTTP requests. The Alibaba Cloud adapter stops subsequent scheduling and immediately ends the extension-side wait, but the current Alibaba Cloud SDK does not expose a public API for forcibly aborting requests that have already been sent. A small number of in-flight requests may therefore continue on the service side.
+For content split into multiple segments, the extension stops scheduling segments that have not started after any segment fails or the task is terminated. The Baidu, Ollama, and OpenAI-compatible adapters use an abort signal to cancel in-flight HTTP requests. The Alibaba Cloud adapter stops subsequent scheduling and immediately ends the extension-side wait, but the current Alibaba Cloud SDK does not expose a public API for forcibly aborting requests that have already been sent. A small number of in-flight requests may therefore continue on the service side.
 
 ### OpenAI-compatible services
 
-`openAiCompatibleEndpoint` must be a complete HTTP or HTTPS Chat Completions URL. The extension does not append a request path automatically. Both `openAiCompatibleApiKey` and `openAiCompatibleModel` must be non-empty.
+`endpoint` must be a complete HTTP or HTTPS Chat Completions URL. The extension does not append a request path automatically. The model and the API key from the selected credential store must both be non-empty.
 
-When `customPrompt` is non-empty after trimming leading and trailing whitespace, its content becomes the complete system message and fully replaces the built-in prompt for the current translation scope. When it is empty or contains only whitespace, the extension uses the corresponding built-in prompt. A complete replacement also removes the extension's built-in language direction, translation-only output, prompt-injection resistance, and formatting-protection requirements, so the custom prompt must include any constraints that are still required.
+OpenAI-compatible requests use non-streaming responses. Each request has a 30-second timeout, and split text segments are processed with at most three concurrent requests. OpenAI-compatible services do not use `generalPlatformCredentials.QPS`. When a task is superseded or any segment fails, the extension stops scheduling later segments and attempts to abort requests in progress.
+
+### AI translation prompts
+
+Ollama and OpenAI-compatible services share these four multiline settings. Only the active mode’s prompt is used for translation and caching. Editing a different prompt leaves the current task and cache unaffected.
+
+| Translation mode                          | Setting                                           |
+| ----------------------------------------- | ------------------------------------------------- |
+| Translate full text                       | `floating-translation.prompts.fullText`           |
+| Protect code blocks                       | `floating-translation.prompts.codeBlocks`         |
+| Protect placeholders (service round-trip) | `floating-translation.prompts.remotePlaceholders` |
+| Protect placeholders (local isolation)    | `floating-translation.prompts.localPlaceholders`  |
+
+When the prompt for the active mode is non-empty after trimming leading and trailing whitespace, its content becomes the complete system message and fully replaces the built-in prompt for the current translation scope. When it is empty or contains only whitespace, the extension uses the corresponding built-in prompt. A complete replacement also removes the extension's built-in language direction, translation-only output, prompt-injection resistance, and formatting-protection requirements, so the custom prompt must include any constraints that are still required.
 
 #### Prompt syntax
 
@@ -142,13 +201,6 @@ The input is a complete Hover Markdown document and can include prose, code, lin
 Translate only natural-language prose. Preserve the complete Markdown structure, code, identifiers, URLs, HTML, whitespace, and ordering.
 ```
 
-OpenAI-compatible requests use non-streaming responses. Each request has a 30-second timeout, and split text segments are processed with at most three concurrent requests. OpenAI-compatible services do not use `generalPlatformCredentials.QPS`. When a task is superseded or any segment fails, the extension stops scheduling later segments and attempts to abort requests in progress.
-
-> [!IMPORTANT]
-> **The extension supplies several compatibility parameters intended to disable thinking or reasoning modes in OpenAI-compatible requests.**
->
-> Parameter names, structures, and support vary between models, inference frameworks, and API providers. A provider may ignore, override, or reject unsupported parameters, so these settings cannot be guaranteed to reach every model or provider. Refer to the target service's API documentation and actual responses for authoritative behavior.
-
 > [!IMPORTANT]
 > **When using a local model, the first translation may need to wait for the model to start.**
 >
@@ -180,9 +232,15 @@ The extension combines content returned by all Hover Providers at the most recen
 > Both placeholder modes remove list, heading, and blockquote markers before translating the text, so list, heading, and blockquote styling may be lost in translations. Bold, italics, strikethrough, and complete Markdown links are currently protected as a whole, so their visible text is not translated either. Code identifier protection is heuristic and cannot cover every naming pattern. Full-text and code block protection modes use the original Markdown, but the translation service may rewrite its formatting.
 
 > [!WARNING]
-> **Extension output may contain text submitted for translation.**
+> **Review hostnames and model names before sharing logs.**
 >
-> The `Floating Translation` output channel records the translation service, character count, and concurrency. When an OpenAI-compatible service is used, it also records the endpoint and model identifier. If a translation service loses a placeholder, diagnostic output includes the related source text and translation. Be mindful of the visibility and retention of VS Code output logs when processing sensitive content.
+> The `Floating Translation` output channel reports service, translation mode, cache status, segment count, character count, concurrency and stage timings per task. For AI endpoints, it shows only the scheme, host and port, plus model names matching the accepted format. Redact private hostnames and model names before sharing logs.
+
+### Timings and failure diagnostics
+
+Natural Hover timing starts when reading the Hover. A forced refresh starts with previously captured content. Only stages actually entered are listed. Cache hits skip translation. Ollama also reports queue or warmup wait, status lookup and explicit model loading separately. Translation time covers the entire batch, including rate limiting, without adding concurrent segment durations together. Total time ends at assembly, failure or cancellation and excludes background cache writes and UI rendering.
+
+Manual failures show a brief notification. Automatic failures only appear in the output channel. Check the failed stage, HTTP status or service code. Server messages are used to classify errors without echoing request or response bodies. A generic 404 can indicate an endpoint or model issue. Missing placeholders are logged by token only. The Hover still shows the recovery details.
 
 ## Development
 

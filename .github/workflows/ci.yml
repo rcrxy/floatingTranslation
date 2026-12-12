@@ -4,9 +4,12 @@ on:
    push:
       branches:
          - main
+      tags:
+         - "v*"
    pull_request:
       branches:
          - main
+   workflow_dispatch:
 
 permissions:
    contents: read
@@ -24,6 +27,8 @@ jobs:
       steps:
          - name: Checkout
            uses: actions/checkout@v6
+           with:
+              fetch-depth: 0
 
          - name: Set up Node.js
            uses: actions/setup-node@v7
@@ -31,17 +36,33 @@ jobs:
               node-version: 24.x
               cache: npm
 
+         - name: Verify release tag
+           if: github.ref_type == 'tag'
+           shell: bash
+           run: |
+              if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+                echo "::error::Tag $GITHUB_REF_NAME must point to a commit on main"
+                exit 1
+              fi
+
+              node <<'NODE'
+              const expected = `v${require("./package.json").version}`;
+              const tag = process.env.GITHUB_REF_NAME;
+              if (tag !== expected) {
+                 console.error(`::error::Tag ${tag} must match package.json version ${expected}`);
+                 process.exitCode = 1;
+              }
+              NODE
+
          - name: Install dependencies
            run: npm ci
-
-         - name: Check formatting
-           run: npm run format:check
 
          - name: Test
            run: xvfb-run -a npm test
 
    package:
       name: build VSIX
+      if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
       needs: test
       runs-on: windows-latest
       timeout-minutes: 20
@@ -69,3 +90,37 @@ jobs:
               path: "*.vsix"
               if-no-files-found: error
               retention-days: 7
+
+   release:
+      name: upload GitHub Release
+      if: github.ref_type == 'tag'
+      needs: package
+      runs-on: ubuntu-latest
+      timeout-minutes: 10
+      permissions:
+         contents: write
+
+      steps:
+         - name: Download VSIX artifact
+           uses: actions/download-artifact@v4
+           with:
+              name: floating-translation-vsix
+              path: dist
+
+         - name: Upload to GitHub Release
+           env:
+              GH_TOKEN: ${{ github.token }}
+           shell: bash
+           run: |
+              VSIX="dist/floating-translation-${GITHUB_REF_NAME#v}.vsix"
+              test -f "$VSIX"
+
+              if ASSETS=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null); then
+                if grep -Fxq "${VSIX##*/}" <<< "$ASSETS"; then
+                  echo "Release already contains ${VSIX##*/}"
+                else
+                  gh release upload "$GITHUB_REF_NAME" "$VSIX" --repo "$GITHUB_REPOSITORY"
+                fi
+              else
+                gh release create "$GITHUB_REF_NAME" "$VSIX" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+              fi

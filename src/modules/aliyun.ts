@@ -1,6 +1,7 @@
 import AlimtClient, { TranslateGeneralRequest } from "@alicloud/alimt20181012";
 import { $OpenApiUtil } from "@alicloud/openapi-core";
 import * as vscode from "vscode";
+import { TranslationFailure, aliyunFailure, serviceFailure } from "../Utils/TranslationFailure";
 import type { TranslationProvider } from "../@types/TranslationProvider";
 import type { AliyunTranslationOptions } from "../@types/TranslationProviderOptions";
 import { getConcurrentRequestCount, mapWithConcurrency, normalizePositiveInteger } from "../Utils/ConcurrentRequestExecutor";
@@ -47,7 +48,7 @@ export class AliyunTranslation implements TranslationProvider {
    /** 使用有限速率和并发翻译多段非空文本，返回结果顺序与输入文本顺序一致。 */
    public async invoke(texts: readonly string[]): Promise<string[]> {
       if (!this.accessKeyId || !this.accessKeySecret) {
-         throw new Error(vscode.l10n.t("Configure the Alibaba Cloud AccessKey ID and AccessKey Secret first"));
+         throw new TranslationFailure(vscode.l10n.t("Configure the Alibaba Cloud AccessKey ID and AccessKey Secret first"));
       }
 
       const client = new AlimtClient(
@@ -65,7 +66,7 @@ export class AliyunTranslation implements TranslationProvider {
             const sourceText = text.trim();
 
             if (!sourceText) {
-               throw new Error(vscode.l10n.t("Text submitted to Alibaba Cloud Translation cannot be empty"));
+               throw new TranslationFailure(vscode.l10n.t("Text submitted to Alibaba Cloud Translation cannot be empty"));
             }
 
             const request = new TranslateGeneralRequest({
@@ -75,31 +76,27 @@ export class AliyunTranslation implements TranslationProvider {
                sourceText,
                targetLanguage: this.targetLanguage,
             });
-            const response = await client.translateGeneral(request);
+            const response = await client.translateGeneral(request).catch((error) => {
+               throw aliyunFailure(error);
+            });
             const responseBody = response.body;
 
             // SDK 同时暴露 HTTP 状态和业务状态，两层都成功才接受译文。
-            if (response.statusCode !== 200) {
-               throw new Error(
-                  vscode.l10n.t("Alibaba Cloud Translation request failed with HTTP status: {status}", {
-                     status: response.statusCode ?? vscode.l10n.t("unknown"),
-                  }),
+            if (!responseBody && response.statusCode === 200) {
+               throw new TranslationFailure(
+                  vscode.l10n.t("The Alibaba Cloud Translation response did not contain a translation"),
                );
             }
-
-            if (responseBody?.code !== 200) {
-               throw new Error(
-                  vscode.l10n.t("Alibaba Cloud Translation request failed with code {code}: {message}", {
-                     code: responseBody?.code ?? vscode.l10n.t("unknown"),
-                     message: responseBody?.message ?? vscode.l10n.t("unknown"),
-                  }),
-               );
+            if (response.statusCode !== 200 || responseBody?.code !== 200) {
+               throw serviceFailure("aliyun", response.statusCode === 200 ? undefined : response.statusCode, responseBody);
             }
 
             const translatedText = responseBody.data?.translated;
 
-            if (!translatedText) {
-               throw new Error(vscode.l10n.t("The Alibaba Cloud Translation response did not contain a translation"));
+            if (typeof translatedText !== "string" || !translatedText.trim()) {
+               throw new TranslationFailure(
+                  vscode.l10n.t("The Alibaba Cloud Translation response did not contain a translation"),
+               );
             }
 
             return translatedText;

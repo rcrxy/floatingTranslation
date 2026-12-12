@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
+import { buildTranslationPrompt } from "./TranslationPrompt";
 import type * as vscode from "vscode";
-import type { TranslationMode } from "../@types/TranslationConfiguration";
+import type { ModelParameters, TranslationMode } from "../@types/TranslationConfiguration";
 
 export const defaultTranslationCacheCount = 300;
 
@@ -13,9 +14,10 @@ export interface TranslationCacheContext {
    readonly translationMode: TranslationMode;
    readonly sourceLanguage: string;
    readonly targetLanguage: string;
-   readonly openAiCompatibleEndpoint: string;
-   readonly openAiCompatibleModel: string;
-   readonly customPrompt: string;
+   readonly endpoint?: string;
+   readonly model?: string;
+   readonly customPrompt?: string;
+   readonly parameters?: ModelParameters;
 }
 
 interface StoredTranslationCache {
@@ -31,6 +33,8 @@ interface TranslationCacheState {
 
 /** 根据原始 Hover 摘要和影响译文的配置生成不含原文的缓存键。 */
 export function createTranslationCacheKey(context: TranslationCacheContext): string {
+   // 内置提示词可能随扩展更新而变化。与请求共用生成逻辑，只对最终生效的内容做摘要。
+   const usesPrompt = context.translationTool === "ollama" || context.translationTool === "openaiCompatible";
    const keyInput = {
       version: cacheVersion,
       contentKey: context.contentKey,
@@ -38,9 +42,17 @@ export function createTranslationCacheKey(context: TranslationCacheContext): str
       translationMode: context.translationMode,
       sourceLanguage: context.sourceLanguage,
       targetLanguage: context.targetLanguage,
-      openAiCompatibleEndpoint: context.openAiCompatibleEndpoint,
-      openAiCompatibleModel: context.openAiCompatibleModel,
-      customPrompt: context.customPrompt,
+      parameters: context.parameters,
+      endpoint: context.endpoint,
+      model: context.model,
+      customPrompt: usesPrompt
+         ? buildTranslationPrompt(
+              context.translationMode,
+              context.sourceLanguage,
+              context.targetLanguage,
+              context.customPrompt ?? "",
+           )
+         : undefined,
    };
 
    return createHash("sha256").update(JSON.stringify(keyInput), "utf8").digest("hex");
