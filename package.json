@@ -42,6 +42,10 @@
             "command": "floatingTranslation.trigger",
             "title": "%command.trigger.title%"
          },
+      {
+         "command": "floatingTranslation.toggleAutoTranslation",
+         "title": "%command.toggleAutoTranslation.title%"
+      },
          {
             "command": "floatingTranslation.configureCredentials",
             "title": "%command.configureCredentials.title%"
@@ -58,7 +62,12 @@
       "keybindings": [
          {
             "command": "floatingTranslation.trigger",
-            "key": "ctrl+alt+t"
+         "key": "ctrl+alt+t",
+         "when": "editorHoverVisible"
+      },
+      {
+         "command": "floatingTranslation.toggleAutoTranslation",
+         "key": "ctrl+alt+shift+t"
          }
       ],
       "configuration": {

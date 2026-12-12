@@ -2,6 +2,7 @@
    "extension.displayName": "悬浮翻译",
    "extension.description": "通过可配置的翻译服务翻译 VS Code 悬浮文档。",
    "command.trigger.title": "悬浮翻译：翻译悬浮内容",
+   "command.toggleAutoTranslation.title": "悬浮翻译：切换自动翻译",
    "command.configureCredentials.title": "悬浮翻译：配置凭据",
    "command.clearCredentials.title": "悬浮翻译：清除凭据",
    "command.clearWorkspaceCache.title": "悬浮翻译：清空工作区缓存",

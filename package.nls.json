@@ -2,6 +2,7 @@
    "extension.displayName": "Floating Translation",
    "extension.description": "Translate VS Code hover documentation through configurable translation services.",
    "command.trigger.title": "Floating Translation: Translate Hover",
+   "command.toggleAutoTranslation.title": "Floating Translation: Toggle Automatic Translation",
    "command.configureCredentials.title": "Floating Translation: Configure Credentials",
    "command.clearCredentials.title": "Floating Translation: Clear Credentials",
    "command.clearWorkspaceCache.title": "Floating Translation: Clear Workspace Cache",
