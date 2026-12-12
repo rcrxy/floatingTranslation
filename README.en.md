@@ -117,7 +117,11 @@ The [native Chat API](https://docs.ollama.com/api/chat) processes one segment at
 
 With keep-alive enabled, loads, translations, and renewals request `keep_alive: "10m"`. Each success resets the two-minute renewal timer. Disabling keep-alive stops renewal, lets the current interval expire, and restores server defaults for future translations. Resident models consume RAM or VRAM.
 
-The extension checks [running models](https://docs.ollama.com/api/ps) before first use and skips warmup for resident models. On service, address, or model changes and normal deactivation, it attempts `keep_alive: 0` only for running models it believes it loaded. It skips unloading when the origin is unknown. Windows and applications share models. Later users cannot be identified reliably and may need to reload a model. Shutdown waits up to 1.5 seconds. After a crash or failed cleanup, server idle expiry applies and other clients may still renew. The extension never stops the Ollama process.
+Each translation task checks [`GET /api/ps`](https://docs.ollama.com/api/ps) once for all segments, without polling. If the model is absent, the extension first waits for a separate empty `/api/generate` request. If the status check fails, it still tries to translate directly.
+
+A manual translation that waits over 500 ms for model loading or startup warmup displays a notification until loading finishes or the task is cancelled. Automatic translation, background warmup and renewal stay silent. Hovers use VS Code’s default asynchronous behavior.
+
+On service, address, or model changes and normal deactivation, it attempts `keep_alive: 0` only for running models it believes it loaded. It skips unloading when the origin is unknown. Windows and applications share models. Later users cannot be identified reliably and may need to reload a model. Shutdown waits up to 1.5 seconds. After a crash or failed cleanup, server idle expiry applies and other clients may still renew. The extension never stops the Ollama process.
 
 Check listener access, model licensing, and resource usage. Remote endpoints receive the system prompt and source text. Review transport security, logging, retention, and costs before using one.
 

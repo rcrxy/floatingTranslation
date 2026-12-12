@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import type { TranslationMode, TriggerModifier } from "./@types/TranslationConfiguration";
 import type { TranslatableContent } from "./@types/TranslatableContent";
-import type { OllamaLifecycle } from "./modules/OllamaLifecycle";
+import type { ModelLoad, OllamaLifecycle } from "./modules/OllamaLifecycle";
 import { AggregationTranslation, hasTranslatableContent } from "./AggregationTranslation";
 import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
 import { output, outputChannelName } from "./Utils/output";
@@ -40,6 +40,7 @@ interface TranslationRequest {
    readonly cancel: () => void;
    pending: boolean;
    automatic: boolean;
+   notifiedLoad?: ModelLoad;
 }
 
 interface ReopeningHover {
@@ -72,6 +73,7 @@ export function registerHoverTranslation(
 
    context.subscriptions.push(
       status,
+      ollama.onDidStartLoading(showModelLoad),
       vscode.languages.registerHoverProvider({ scheme: "*" }, { provideHover: provideTranslation }),
       vscode.commands.registerCommand(triggerCommandId, triggerTranslation),
       vscode.commands.registerCommand(toggleCommandId, () => {
@@ -223,6 +225,7 @@ export function registerHoverTranslation(
          request = startTranslation(session, source, false);
       }
       request.automatic = false;
+      showModelLoad(ollama.loading);
 
       if (canAppend(session)) {
          const token = session.translationToken;
@@ -254,6 +257,28 @@ export function registerHoverTranslation(
       }
    }
 
+   // 手动翻译也可能在后台预加载期间加入，或复用自动翻译任务。
+   function showModelLoad(load: ModelLoad | undefined): void {
+      const request = currentRequest;
+      if (!load || !request?.pending || request.automatic || request.notifiedLoad === load) return;
+      request.notifiedLoad = load;
+      const finished = Promise.race([load.done, request.promise]).then(
+         () => undefined,
+         () => undefined,
+      );
+      const timer = setTimeout(() => {
+         if (currentRequest !== request || !request.pending || ollama.loading !== load) return;
+         void vscode.window.withProgress(
+            {
+               location: vscode.ProgressLocation.Notification,
+               title: vscode.l10n.t("Loading Ollama model {model}…", { model: load.model }),
+            },
+            () => finished,
+         );
+      }, 500);
+      void finished.then(() => clearTimeout(timer));
+   }
+
    function startTranslation(session: HoverSession, source: HoverSource, fromAutomaticMode: boolean): TranslationRequest {
       cancelRequest();
       const id = ++nextRequestId;
@@ -273,6 +298,7 @@ export function registerHoverTranslation(
          },
       };
       currentRequest = request;
+      showModelLoad(ollama.loading);
       updateStatus();
       return request;
 

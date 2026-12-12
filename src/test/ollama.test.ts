@@ -54,10 +54,14 @@ suite("Ollama", () => {
       assert.deepEqual(await provider.invoke(["one", "two"]), ["译文", "译文"]);
       assert.equal(calls[0].method, "GET");
       assert.equal(calls[0].url, "http://localhost:11434/proxy/api/ps");
-      assert.equal(calls.length, 3);
+      assert.deepEqual(
+         calls.map(({ url }) => url.split("/").pop()),
+         ["ps", "generate", "chat", "chat"],
+      );
+      assert.deepEqual(calls[1].body, { model: "example", stream: false, keep_alive: "10m" });
       for (const [index, text] of ["one", "two"].entries()) {
-         assert.equal(calls[index + 1].url, "http://localhost:11434/proxy/api/chat");
-         assert.deepEqual(calls[index + 1].body, {
+         assert.equal(calls[index + 2].url, "http://localhost:11434/proxy/api/chat");
+         assert.deepEqual(calls[index + 2].body, {
             model: "example",
             stream: false,
             think: false,
@@ -69,12 +73,12 @@ suite("Ollama", () => {
          });
       }
       assert.equal(manager.state, "keepingAlive");
-      assert.equal(timers[1].ms, 120_000);
+      assert.equal(timers.length, 1);
+      assert.equal(timers[0].ms, 120_000);
       timers[0].run();
-      timers[1].run();
       await flush();
-      assert.equal(calls.length, 4);
-      assert.deepEqual(calls[3].body, { model: "example", stream: false, keep_alive: "10m" });
+      assert.equal(calls.length, 5);
+      assert.deepEqual(calls[4].body, { model: "example", stream: false, keep_alive: "10m" });
       await manager.shutdown();
       assert.deepEqual(calls.at(-1)?.body, { model: "example", stream: false, keep_alive: 0 });
    });
@@ -101,8 +105,71 @@ suite("Ollama", () => {
       server.before = async () => undefined;
       finish();
       await next;
-      assert.equal(calls.length, 3);
+      assert.deepEqual(
+         calls.map(({ url }) => url.split("/").pop()),
+         ["ps", "generate", "ps", "chat"],
+      );
       await manager.shutdown();
+   });
+
+   test("每批只查询一次，外部卸载后重新加载，加载通知在推理前结束", async () => {
+      const { manager, server, calls, provider } = fixture();
+      const events: string[] = [];
+      manager.onDidStartLoading((load) => {
+         assert.equal(manager.loading, load);
+         events.push(load.model);
+         void load.done.then(() => events.push("done"));
+      });
+      manager.configure(config);
+      server.loaded = true;
+      await provider.invoke(["one", "two"]);
+      assert.deepEqual(events, []);
+      server.loaded = false;
+      server.before = async (url) => {
+         if (url.endsWith("/chat")) {
+            assert.equal(manager.loading, undefined);
+            assert.deepEqual(events, ["example", "done"]);
+         }
+         return undefined;
+      };
+      await provider.invoke(["three", "four"]);
+      await provider.invoke(["five"]);
+      assert.deepEqual(
+         calls.map(({ url }) => url.split("/").pop()),
+         ["ps", "chat", "chat", "ps", "generate", "chat", "chat", "ps", "chat"],
+      );
+      await manager.shutdown();
+   });
+
+   test("独立加载失败时停止推理并清理加载状态，下次任务可重试", async () => {
+      const { manager, server, calls, provider } = fixture();
+      manager.configure(config);
+      server.before = async (url) => (url.endsWith("/generate") ? new Response(null, { status: 503 }) : undefined);
+      await assert.rejects(provider.invoke(["one"]), /503/);
+      assert.equal(manager.loading, undefined);
+      assert.equal(manager.state, "failed");
+      assert.equal(calls.length, 2);
+      server.before = async () => undefined;
+      assert.deepEqual(await provider.invoke(["two"]), ["译文"]);
+      await manager.shutdown();
+   });
+
+   test("取消独立加载会中止请求，不发送聊天请求", async () => {
+      const { manager, server, calls, provider } = fixture();
+      manager.configure(config);
+      server.before = async (url, signal) => {
+         if (url.endsWith("/generate"))
+            await new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+         return undefined;
+      };
+      const result = provider.invoke(["one"]);
+      await flush();
+      assert.equal(manager.loading?.model, "example");
+      provider.terminate();
+      await assert.rejects(result);
+      await manager.shutdown();
+      assert.equal(calls.length, 2);
+      assert.equal(manager.loading, undefined);
    });
 
    test("已加载模型跳过预热，不卸载共享模型", async () => {
@@ -138,7 +205,10 @@ suite("Ollama", () => {
       manager.configure({ ...config, keepAlive: false });
       timers[0].run();
       await flush();
-      assert.equal(calls.length, 4);
+      assert.deepEqual(
+         calls.map(({ url }) => url.split("/").pop()),
+         ["ps", "generate", "ps", "generate", "chat"],
+      );
       await provider.invoke(["two"]);
       assert.equal("keep_alive" in calls.at(-1)!.body!, false);
       assert.equal(timers.length, 1);
@@ -162,7 +232,11 @@ suite("Ollama", () => {
       provider.terminate();
       await assert.rejects(pending);
       await manager.shutdown();
-      assert.equal(calls.length, 2);
+      assert.deepEqual(
+         calls.map(({ url }) => url.split("/").pop()),
+         ["ps", "generate", "chat", "ps", "generate"],
+      );
+      assert.equal(calls.at(-1)?.body?.keep_alive, 0);
    });
 
    test("拒绝无效译文、HTTP 错误及非法地址", async () => {
@@ -248,8 +322,8 @@ suite("Ollama", () => {
       assert.equal(timers.length, 0);
       server.loaded = false;
       await manager.shutdown();
-      assert.equal(calls.length, 3);
-      assert.equal(calls[2].method, "GET");
+      assert.equal(calls.length, 4);
+      assert.equal(calls[3].method, "GET");
    });
 
    test("切换服务终止预加载，迟到的响应不能恢复定时器", async () => {
@@ -277,7 +351,7 @@ suite("Ollama", () => {
       manager.configure({ ...config, warmupOnStartup: true }, true);
       await new OllamaTranslation(manager, "prompt", { sampling: { top_p: 0 }, think: "off" }).invoke(["one"]);
       await manager.shutdown();
-      assert.deepEqual(calls[2].body?.options, { top_p: 0 });
+      assert.deepEqual(calls[3].body?.options, { top_p: 0 });
       for (const call of calls.filter((item) => item.url.endsWith("/generate"))) {
          assert.ok(!("think" in call.body!));
          assert.ok(!("options" in call.body!));
@@ -318,9 +392,9 @@ suite("Ollama", () => {
       assert.match(result, /译文/);
       assert.match(result, /const x = 1;/);
       assert.doesNotMatch(JSON.stringify(calls), /const x/);
-      assert.equal(calls[1].body?.think, true);
-      assert.deepEqual((calls[1].body?.messages as unknown[])[0], { role: "system", content: customPrompt });
-      assert.deepEqual(calls[1].body?.options, { temperature: 0, top_k: 0, top_p: 0.8 });
+      assert.equal(calls[2].body?.think, true);
+      assert.deepEqual((calls[2].body?.messages as unknown[])[0], { role: "system", content: customPrompt });
+      assert.deepEqual(calls[2].body?.options, { temperature: 0, top_k: 0, top_p: 0.8 });
       assert.ok(!("temperature" in calls[1].body!));
       await manager.shutdown();
    });

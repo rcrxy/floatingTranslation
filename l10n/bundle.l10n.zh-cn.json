@@ -1,4 +1,5 @@
 {
+   "Loading Ollama model {model}…": "正在加载 Ollama 模型 {model}…",
    "Invalid Ollama base URL": "Ollama 服务基础地址无效",
    "Configure the Ollama model first": "请先配置 Ollama 模型",
    "Ollama request failed or timed out": "Ollama 请求失败或超时",

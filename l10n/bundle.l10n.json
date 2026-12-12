@@ -1,4 +1,5 @@
 {
+   "Loading Ollama model {model}…": "Loading Ollama model {model}…",
    "Invalid Ollama base URL": "Invalid Ollama base URL",
    "Configure the Ollama model first": "Configure the Ollama model first",
    "Ollama request failed or timed out": "Ollama request failed or timed out",

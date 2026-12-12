@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import type { TranslationProvider } from "../@types/TranslationProvider";
 import type { ModelParameters, OllamaConfiguration } from "../@types/TranslationConfiguration";
 import type { OllamaLifecycle } from "./OllamaLifecycle";
-import { getConcurrentRequestCount, mapWithConcurrency } from "../Utils/ConcurrentRequestExecutor";
+import { getConcurrentRequestCount, waitWithSignal } from "../Utils/ConcurrentRequestExecutor";
 
 interface OllamaResponse {
    readonly done?: boolean;
@@ -135,15 +135,13 @@ export class OllamaTranslation implements TranslationProvider {
       this.cancellation.abort(new Error(vscode.l10n.t("The translation request was terminated")));
    }
 
-   public invoke(texts: readonly string[]): Promise<string[]> {
-      return mapWithConcurrency(
-         texts,
-         1,
-         async (text, signal) => {
-            if (!text.trim()) throw new Error(vscode.l10n.t("Text submitted to Ollama cannot be empty"));
-            return this.lifecycle.translate(this.prompt, text.trim(), signal, this.parameters);
-         },
-         { signal: this.cancellation.signal },
-      );
+   public async invoke(texts: readonly string[]): Promise<string[]> {
+      const signal = this.cancellation.signal;
+      signal.throwIfAborted();
+      if (!texts.length) return [];
+      const segments = texts.map((text) => text.trim());
+      if (segments.some((text) => !text)) throw new Error(vscode.l10n.t("Text submitted to Ollama cannot be empty"));
+      // 等待预热时允许当前任务立即取消，后台预热仍由模型会话管理。
+      return waitWithSignal(this.lifecycle.translate(this.prompt, segments, signal, this.parameters), signal);
    }
 }

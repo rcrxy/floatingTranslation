@@ -75,7 +75,7 @@ export async function mapWithConcurrency<TInput, TResult>(
 }
 
 /** 在等待排队或请求完成时响应终止信号。 */
-async function waitWithSignal<TResult>(promise: Promise<TResult>, signal: AbortSignal): Promise<TResult> {
+export async function waitWithSignal<TResult>(promise: Promise<TResult>, signal: AbortSignal): Promise<TResult> {
    throwIfAborted(signal);
 
    return new Promise<TResult>((resolve, reject) => {
