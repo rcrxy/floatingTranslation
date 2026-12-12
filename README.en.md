@@ -23,7 +23,7 @@ Select a translation service in VS Code settings and configure its parameters, c
 
 - **Modifier-key translation (default).** On Windows, hold `Shift` and move the pointer onto the symbol. On a cache miss, the extension starts translating and appends the result to the same Hover. You can release the key while translation is in progress.
 - **Automatic translation.** Click the translation mode in the status bar or press `Ctrl+Alt+Shift+T` to toggle it. Opening a Hover checks the cache and starts translating immediately on a miss. This mode applies for the lifetime of the current VS Code window.
-- **Keyboard shortcuts and retranslation.** While the Hover is visible, quickly press the configured modifier twice (default `Shift Shift`) or press `Ctrl+Alt+T`. Both invoke the same command and discard a matching cache entry when retranslating. Use `Ctrl+Alt+T` if the operating system intercepts the modifier.
+- **Keyboard shortcuts and retranslation.** By default, while the Hover is visible, quickly press the configured modifier twice (default `Shift Shift`) or press `Ctrl+Alt+T`. Both invoke the same command and discard a matching cache entry when retranslating. Use `Ctrl+Alt+T` if the operating system intercepts the modifier.
 
 An ordinary Hover shows the original documentation and any matching workspace cache entry. You can rebind `floatingTranslation.trigger` and `floatingTranslation.toggleAutoTranslation` in VS Code Keyboard Shortcuts.
 
@@ -34,6 +34,7 @@ The following settings are available in VS Code:
 | Setting                                              | Description                                                                                                     |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | `floating-translation.triggerModifier`               | Modifier for natural Hovers on Windows. Options are `ctrl`, `alt`, `shift`, and `meta`. The default is `shift`. |
+| `floating-translation.enableModifierDoubleTap`       | Enable double-tap translation while a Hover is visible (default `true`). Hold-to-translate and `Ctrl+Alt+T` are unaffected. |
 | `floating-translation.sourceLanguage`                | The source language code of the text to translate.                                                              |
 | `floating-translation.targetLanguage`                | The target language code for translations. When empty, the current VS Code display language is used.            |
 | `floating-translation.translationTool`               | The translation service currently in use: `aliyun`, `baidu`, `openaiCompatible`, or `ollama`.                             |

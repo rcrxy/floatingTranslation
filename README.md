@@ -23,7 +23,7 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 
 - **按键翻译（默认模式）**。在 Windows 上按住 `Shift`，再将鼠标移到符号上。缓存未命中时立即翻译，译文会追加到这次自然打开的 Hover。松开按键后，请求可以继续。
 - **自动翻译**。点击状态栏的翻译模式，或按 `Ctrl+Alt+Shift+T` 切换。自然打开 Hover 时先读取缓存，未命中则立即翻译。模式仅在当前 VS Code 窗口运行期间有效。
-- **快捷键和重新翻译**。Hover 可见时，快速按两次所选辅助键（默认 `Shift Shift`），或按 `Ctrl+Alt+T`。两者执行同一个命令，已有译文时会删除匹配缓存并重新翻译。若系统拦截了辅助键，仍可用 `Ctrl+Alt+T`。
+- **快捷键和重新翻译**。默认情况下，Hover 可见时可快速按两次所选辅助键（默认 `Shift Shift`），或按 `Ctrl+Alt+T`。两者执行同一个命令，已有译文时会删除匹配缓存并重新翻译。若系统拦截了辅助键，仍可用 `Ctrl+Alt+T`。
 
 普通悬停会显示原文及匹配的工作区缓存。可以在 VS Code 键盘快捷方式中修改 `floatingTranslation.trigger` 和 `floatingTranslation.toggleAutoTranslation` 的绑定。
 
@@ -34,6 +34,7 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 | 配置项                                               | 说明                                                                                   |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `floating-translation.triggerModifier`               | Windows 自然 Hover 的翻译辅助键。可选 `ctrl`、`alt`、`shift`、`meta`，默认为 `shift`。 |
+| `floating-translation.enableModifierDoubleTap`       | 悬浮窗可见时双击辅助键翻译，默认开启。关闭后不影响按住辅助键悬停或 `Ctrl+Alt+T`。 |
 | `floating-translation.sourceLanguage`                | 待翻译文本的源语言代码。                                                               |
 | `floating-translation.targetLanguage`                | 译文的目标语言代码；留空时使用 VS Code 当前显示语言。                                  |
 | `floating-translation.translationTool`               | 当前使用的翻译服务，可选 `aliyun`、`baidu`、`openaiCompatible` 或 `ollama`。                     |

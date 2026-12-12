@@ -71,22 +71,22 @@
          {
             "command": "floatingTranslation.trigger",
             "key": "shift shift",
-            "when": "editorHoverVisible && config.floating-translation.triggerModifier == shift"
+            "when": "editorHoverVisible && config.floating-translation.enableModifierDoubleTap && config.floating-translation.triggerModifier == shift"
          },
          {
             "command": "floatingTranslation.trigger",
             "key": "ctrl ctrl",
-            "when": "editorHoverVisible && config.floating-translation.triggerModifier == ctrl"
+            "when": "editorHoverVisible && config.floating-translation.enableModifierDoubleTap && config.floating-translation.triggerModifier == ctrl"
          },
          {
             "command": "floatingTranslation.trigger",
             "key": "alt alt",
-            "when": "editorHoverVisible && config.floating-translation.triggerModifier == alt"
+            "when": "editorHoverVisible && config.floating-translation.enableModifierDoubleTap && config.floating-translation.triggerModifier == alt"
          },
          {
             "command": "floatingTranslation.trigger",
             "key": "meta meta",
-            "when": "editorHoverVisible && config.floating-translation.triggerModifier == meta"
+            "when": "editorHoverVisible && config.floating-translation.enableModifierDoubleTap && config.floating-translation.triggerModifier == meta"
          },
          {
             "command": "floatingTranslation.toggleAutoTranslation",
@@ -108,6 +108,13 @@
                   "default": "shift",
                   "scope": "application",
                   "markdownDescription": "%configuration.triggerModifier.description%",
+                  "order": -2
+               },
+               "floating-translation.enableModifierDoubleTap": {
+                  "type": "boolean",
+                  "default": true,
+                  "scope": "application",
+                  "markdownDescription": "%configuration.enableModifierDoubleTap.description%",
                   "order": -1
                },
                "floating-translation.sourceLanguage": {
