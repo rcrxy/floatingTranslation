@@ -2,7 +2,7 @@
    "name": "floating-translation",
    "displayName": "%extension.displayName%",
    "description": "%extension.description%",
-   "version": "0.0.7",
+   "version": "0.0.8",
    "publisher": "zeco",
    "icon": "resources/ft_logo.png",
    "license": "SEE LICENSE IN LICENSE",
@@ -34,6 +34,9 @@
    "activationEvents": [
       "onStartupFinished"
    ],
+   "extensionKind": [
+      "ui"
+   ],
    "main": "./dist/extension.js",
    "l10n": "./l10n",
    "contributes": {
@@ -42,10 +45,10 @@
             "command": "floatingTranslation.trigger",
             "title": "%command.trigger.title%"
          },
-      {
-         "command": "floatingTranslation.toggleAutoTranslation",
-         "title": "%command.toggleAutoTranslation.title%"
-      },
+         {
+            "command": "floatingTranslation.toggleAutoTranslation",
+            "title": "%command.toggleAutoTranslation.title%"
+         },
          {
             "command": "floatingTranslation.configureCredentials",
             "title": "%command.configureCredentials.title%"
@@ -62,17 +65,50 @@
       "keybindings": [
          {
             "command": "floatingTranslation.trigger",
-         "key": "ctrl+alt+t",
-         "when": "editorHoverVisible"
-      },
-      {
-         "command": "floatingTranslation.toggleAutoTranslation",
-         "key": "ctrl+alt+shift+t"
+            "key": "ctrl+alt+t",
+            "when": "editorHoverVisible"
+         },
+         {
+            "command": "floatingTranslation.trigger",
+            "key": "shift shift",
+            "when": "editorHoverVisible && config.floating-translation.triggerModifier == shift"
+         },
+         {
+            "command": "floatingTranslation.trigger",
+            "key": "ctrl ctrl",
+            "when": "editorHoverVisible && config.floating-translation.triggerModifier == ctrl"
+         },
+         {
+            "command": "floatingTranslation.trigger",
+            "key": "alt alt",
+            "when": "editorHoverVisible && config.floating-translation.triggerModifier == alt"
+         },
+         {
+            "command": "floatingTranslation.trigger",
+            "key": "meta meta",
+            "when": "editorHoverVisible && config.floating-translation.triggerModifier == meta"
+         },
+         {
+            "command": "floatingTranslation.toggleAutoTranslation",
+            "key": "ctrl+alt+shift+t"
          }
       ],
       "configuration": {
          "title": "%configuration.title%",
          "properties": {
+            "floating-translation.triggerModifier": {
+               "type": "string",
+               "enum": [
+                  "ctrl",
+                  "alt",
+                  "shift",
+                  "meta"
+               ],
+               "default": "shift",
+               "scope": "application",
+               "markdownDescription": "%configuration.triggerModifier.description%",
+               "order": -1
+            },
             "floating-translation.sourceLanguage": {
                "type": "string",
                "default": "auto",
@@ -253,5 +289,8 @@
    },
    "dependencies": {
       "@alicloud/alimt20181012": "^1.4.2"
+   },
+   "optionalDependencies": {
+      "koffi": "3.5.0"
    }
 }

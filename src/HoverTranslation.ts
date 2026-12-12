@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import type { TranslationMode } from "./@types/TranslationConfiguration";
+import type { TranslationMode, TriggerModifier } from "./@types/TranslationConfiguration";
 import type { TranslatableContent } from "./@types/TranslatableContent";
 import { AggregationTranslation, hasTranslatableContent } from "./AggregationTranslation";
 import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
@@ -12,8 +12,6 @@ const toggleCommandId = "floatingTranslation.toggleAutoTranslation";
 // 限制查询其他 Hover Provider 的等待时间。
 const hoverSourceReadTimeout = 60_000;
 
-type HoverPart = "interaction" | "translation";
-
 interface HoverSource {
    readonly contents: readonly TranslatableContent[];
    readonly contentKey: string;
@@ -21,16 +19,12 @@ interface HoverSource {
 }
 
 interface HoverSession {
-   readonly id: number;
    readonly key: string;
    readonly editor: vscode.TextEditor;
    readonly documentVersion: number;
    readonly position: vscode.Position;
    readonly configurationRevision: number;
    readonly lifetime: AbortController;
-   readonly parts: Set<HoverPart>;
-   readonly source: Promise<HoverSource | undefined>;
-   reading: boolean;
    captured?: HoverSource;
    translationToken?: vscode.CancellationToken;
    requested?: TranslationRequest;
@@ -57,14 +51,13 @@ export function registerHoverTranslation(
    context: vscode.ExtensionContext,
    configTool: ConfigTool,
    cache: TranslationCache,
+   isModifierPressed: (modifier: TriggerModifier) => boolean,
 ): () => void {
-   const sourceReads = new Map<string, HoverSession>();
-   const observedHoverLanguages = new Set<string>();
+   const sourceReads = new Set<string>();
    const extensionLifetime = new AbortController();
    let currentHover: HoverSession | undefined;
    let currentRequest: TranslationRequest | undefined;
    let reopening: ReopeningHover | undefined;
-   let nextHoverId = 0;
    let nextRequestId = 0;
    let configurationRevision = 0;
    let automatic = false;
@@ -72,23 +65,19 @@ export function registerHoverTranslation(
    const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right);
    status.name = vscode.l10n.t("Floating Translation");
    status.command = toggleCommandId;
-   status.tooltip = vscode.l10n.t("Toggle automatic Hover translation");
    updateStatus();
    status.show();
 
-   const selector = { scheme: "*" };
-   const translationProvider = vscode.languages.registerHoverProvider(selector, { provideHover: provideTranslation });
-   let interactionProvider = registerInteractionProvider();
    context.subscriptions.push(
       status,
-      translationProvider,
+      vscode.languages.registerHoverProvider({ scheme: "*" }, { provideHover: provideTranslation }),
       vscode.commands.registerCommand(triggerCommandId, triggerTranslation),
       vscode.commands.registerCommand(toggleCommandId, () => {
          automatic = !automatic;
-         updateStatus();
-
          if (!automatic && currentRequest?.automatic && currentRequest.pending) {
             cancelRequest();
+         } else {
+            updateStatus();
          }
       }),
       vscode.window.onDidChangeActiveTextEditor(resetHover),
@@ -101,7 +90,6 @@ export function registerHoverTranslation(
          dispose() {
             resetHover();
             extensionLifetime.abort();
-            interactionProvider.dispose();
          },
       },
    );
@@ -111,26 +99,10 @@ export function registerHoverTranslation(
       resetHover();
    };
 
-   function registerInteractionProvider(): vscode.Disposable {
-      // 路径匹配使入口与语言专用 Provider 同分。通配 scheme 保留原有文档覆盖范围。
-      return vscode.languages.registerHoverProvider([{ pattern: "**" }, selector], {
-         async provideHover(document, position, token) {
-            const session = getSession(document, position, token, "interaction");
-            if (!session) return;
-
-            const source = await waitForHover(session.source, session.lifetime.signal, token);
-            if (source && isCurrentHover(session) && !token.isCancellationRequested) {
-               return createTranslationAction(session.id);
-            }
-         },
-      });
-   }
-
    function getSession(
       document: vscode.TextDocument,
       position: vscode.Position,
       token: vscode.CancellationToken,
-      part: HoverPart,
    ): HoverSession | undefined {
       const editor = vscode.window.activeTextEditor;
       if (editor?.document !== document || token.isCancellationRequested) return;
@@ -140,48 +112,31 @@ export function registerHoverTranslation(
          // 关闭、移动光标和重开之间的临时 Hover 不接管正在交接的任务。
          return;
       }
-      const read = sourceReads.get(key);
-      if (read) {
-         // 原生 Hover 的两个 Provider 先加入同一轮，随后才查询其他 Provider。
-         // 两个 Provider 都跳过内部 executeHoverProvider 的回调。
-         if (read.reading || read !== currentHover || read.parts.has(part)) return;
-         read.parts.add(part);
-         return read;
-      }
+      // executeHoverProvider 会再次调用本扩展，跳过当前正在读取的位置。
+      if (sourceReads.has(key)) return;
 
       const handoff = reopening?.request.key === key ? reopening : undefined;
       currentHover?.lifetime.abort();
       if (currentRequest && currentRequest.key !== key) cancelRequest();
 
       const session: HoverSession = {
-         id: ++nextHoverId,
          key,
          editor,
          documentVersion: document.version,
          position,
          configurationRevision,
          lifetime: new AbortController(),
-         parts: new Set([part]),
-         source: nextEventLoop().then(() => readSource(session, handoff?.source)),
-         reading: false,
+         captured: handoff?.source,
          requested: handoff?.request,
       };
       reopening = undefined;
       currentHover = session;
-      sourceReads.set(key, session);
       return session;
    }
 
-   async function readSource(session: HoverSession, reopenedSource?: HoverSource): Promise<HoverSource | undefined> {
+   async function readSource(session: HoverSession): Promise<HoverSource | undefined> {
+      sourceReads.add(session.key);
       try {
-         if (!isCurrentHover(session)) return;
-         // 同一文档版本、位置和配置的重开使用点击时的原文，避免二次查询改写任务身份。
-         if (reopenedSource) {
-            session.captured = reopenedSource;
-            return reopenedSource;
-         }
-         session.reading = true;
-
          // 即使界面已移开，也保留递归保护直到查询返回或到达上限。
          const hovers = await waitForHover(
             vscode.commands.executeCommand<vscode.Hover[]>(
@@ -200,28 +155,15 @@ export function registerHoverTranslation(
          if (currentRequest && currentRequest.contentKey !== analysis.key) cancelRequest();
          if (!hasTranslatableContent(analysis.contents, mode)) return;
 
-         const source: HoverSource = {
+         return {
             contents: analysis.contents,
             contentKey: analysis.key,
             cacheKey: getCacheKey(analysis.key, mode),
          };
-         session.captured = source;
-
-         // 语言服务可能在扩展启动后才注册。同分时后注册的入口靠前，
-         // 因此每种语言首次确认有可翻译内容后调整一次，供后续 Hover 使用。
-         const { languageId } = session.editor.document;
-         if (!observedHoverLanguages.has(languageId)) {
-            observedHoverLanguages.add(languageId);
-            const previousProvider = interactionProvider;
-            interactionProvider = registerInteractionProvider();
-            previousProvider.dispose();
-         }
-
-         return source;
       } catch (error) {
          logError("Failed to read Hover: {error}", error);
       } finally {
-         if (sourceReads.get(session.key) === session) sourceReads.delete(session.key);
+         sourceReads.delete(session.key);
       }
    }
 
@@ -230,13 +172,16 @@ export function registerHoverTranslation(
       position: vscode.Position,
       token: vscode.CancellationToken,
    ): Promise<vscode.Hover | undefined> {
-      const session = getSession(document, position, token, "translation");
+      const session = getSession(document, position, token);
       if (!session) return;
+      const modifierWasPressed = isModifierPressed(configTool.getTriggerModifier());
       session.translationToken = token;
 
       try {
-         const source = await waitForHover(session.source, session.lifetime.signal, token);
+         // 备用命令重开同一位置时接续已捕获的原文和任务。
+         const source = session.captured ?? (await waitForHover(readSource(session), session.lifetime.signal, token));
          if (!source || !canAppend(session)) return;
+         session.captured = source;
 
          const cached = await waitForHover(cache.get(source.cacheKey), session.lifetime.signal, token);
          if (!canAppend(session)) return;
@@ -246,9 +191,8 @@ export function registerHoverTranslation(
 
          if (!request) {
             if (cached !== undefined) return createTranslationHover(cached);
-            // 手动模式只显示缓存或已经启动的任务，结束等待以清除原生 Loading。
-            if (!automatic) return;
-            request = startTranslation(session, source, true);
+            if (!modifierWasPressed && !automatic) return;
+            request = startTranslation(session, source, !modifierWasPressed);
          }
 
          const translated = await waitForHover(request.promise, session.lifetime.signal, token);
@@ -260,16 +204,13 @@ export function registerHoverTranslation(
       }
    }
 
-   async function triggerTranslation(hoverId?: unknown): Promise<void> {
+   async function triggerTranslation(): Promise<void> {
       const session = currentHover;
       const source = session?.captured;
       if (!session || !source || !isCurrentHover(session)) {
-         if (hoverId === undefined) {
-            void vscode.window.showInformationMessage(vscode.l10n.t("No text requiring translation was detected"));
-         }
+         void vscode.window.showInformationMessage(vscode.l10n.t("No text requiring translation was detected"));
          return;
       }
-      if (hoverId !== undefined && hoverId !== session.id) return;
       if (reopening && reopening.phase !== "shown") return;
 
       let request = matchingRequest(session, source);
@@ -330,6 +271,7 @@ export function registerHoverTranslation(
          },
       };
       currentRequest = request;
+      updateStatus();
       return request;
 
       async function finishTranslation(): Promise<string | undefined> {
@@ -362,6 +304,7 @@ export function registerHoverTranslation(
             }
          } finally {
             request.pending = false;
+            if (currentRequest === request) updateStatus();
          }
       }
    }
@@ -393,9 +336,13 @@ export function registerHoverTranslation(
    }
 
    function cancelRequest(): void {
-      if (currentRequest?.pending) currentRequest.cancel();
+      const request = currentRequest;
       currentRequest = undefined;
       reopening = undefined;
+      if (request?.pending) {
+         request.cancel();
+         updateStatus();
+      }
    }
 
    function resetHover(): void {
@@ -406,7 +353,14 @@ export function registerHoverTranslation(
 
    function updateStatus(): void {
       const mode = automatic ? vscode.l10n.t("Auto translation") : vscode.l10n.t("Manual translation");
-      status.text = `$(globe) ${mode}`;
+      const toggleHint = vscode.l10n.t("Toggle automatic Hover translation");
+      if (currentRequest?.pending) {
+         status.text = `$(loading~spin) ${vscode.l10n.t("Translating…")}`;
+         status.tooltip = `${mode}\n${toggleHint}`;
+      } else {
+         status.text = `$(globe) ${mode}`;
+         status.tooltip = toggleHint;
+      }
    }
 
    function getCacheKey(contentKey: string, translationMode: TranslationMode): string {
@@ -421,14 +375,6 @@ export function registerHoverTranslation(
          customPrompt: configTool.getSelect("customPrompt"),
       });
    }
-}
-
-function createTranslationAction(hoverId: number): vscode.Hover {
-   const args = encodeURIComponent(JSON.stringify([hoverId]));
-   const label = new vscode.MarkdownString().appendText(vscode.l10n.t("Translate Hover")).value;
-   const markdown = new vscode.MarkdownString(`[$(globe) ${label}](command:${triggerCommandId}?${args})`, true);
-   markdown.isTrusted = { enabledCommands: [triggerCommandId] };
-   return new vscode.Hover(markdown);
 }
 
 function createTranslationHover(translatedText: string): vscode.Hover {

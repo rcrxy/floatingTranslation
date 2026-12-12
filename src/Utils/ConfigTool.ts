@@ -4,6 +4,7 @@ import type {
    CredentialStorage,
    FloatingTranslationConfiguration,
    TranslationMode,
+   TriggerModifier,
 } from "../@types/TranslationConfiguration";
 import { normalizePositiveInteger } from "./ConcurrentRequestExecutor";
 import { defaultTranslationCacheCount } from "./TranslationCache";
@@ -157,6 +158,19 @@ export class ConfigTool {
          .get<unknown>("maxCacheCount", defaultTranslationCacheCount);
 
       return normalizePositiveInteger(value, defaultTranslationCacheCount);
+   }
+
+   /** 辅助键只控制 Hover 的触发方式，不加入服务配置和缓存键。 */
+   public getTriggerModifier(): TriggerModifier {
+      const modifier = vscode.workspace.getConfiguration(configurationSection).get<unknown>("triggerModifier");
+      switch (modifier) {
+         case "ctrl":
+         case "alt":
+         case "meta":
+            return modifier;
+         default:
+            return "shift";
+      }
    }
 
    /** 并行读取多个配置项；凭据会自动从当前选中的存储读取。 */

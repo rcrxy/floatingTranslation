@@ -2,7 +2,14 @@
 .vscode-test/**
 out/**
 node_modules/**
+!node_modules/koffi/LICENSE.txt
+!node_modules/koffi/package.json
+!node_modules/koffi/index.cjs
+!node_modules/koffi/src/koffi/index.cjs
+!node_modules/koffi/src/koffi/src/static.cjs
+!node_modules/@koromix/koffi-win32-*/**
 src/**
+AGENTS.md
 .gitignore
 .yarnrc
 webpack.config.js

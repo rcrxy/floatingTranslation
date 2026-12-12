@@ -21,24 +21,27 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 
 在 VS Code 设置中选择翻译服务，配置服务参数、凭据和语言代码，再将鼠标移到可显示 Hover 的代码位置。
 
-- **手动翻译（默认）**。点击 Hover 内的「翻译悬浮内容」，或在 Hover 可见时按 `Ctrl+Alt+T`。没有缓存时，仅浏览 Hover 不会发起翻译请求。
+- **按键翻译（默认模式）**。在 Windows 上按住 `Shift`，再将鼠标移到符号上。缓存未命中时立即翻译，译文会追加到这次自然打开的 Hover。松开按键后，请求可以继续。
 - **自动翻译**。点击状态栏的翻译模式，或按 `Ctrl+Alt+Shift+T` 切换。自然打开 Hover 时先读取缓存，未命中则立即翻译。模式仅在当前 VS Code 窗口运行期间有效。
-- **重新翻译**。点击同一入口，或再按一次翻译快捷键。
+- **快捷键和重新翻译**。Hover 可见时，快速按两次所选辅助键（默认 `Shift Shift`），或按 `Ctrl+Alt+T`。两者执行同一个命令，已有译文时会删除匹配缓存并重新翻译。若系统拦截了辅助键，仍可用 `Ctrl+Alt+T`。
 
-两种模式都会直接显示匹配的工作区缓存。可以在 VS Code 键盘快捷方式中修改 `floatingTranslation.trigger` 和 `floatingTranslation.toggleAutoTranslation` 的绑定。
+普通悬停会显示原文及匹配的工作区缓存。可以在 VS Code 键盘快捷方式中修改 `floatingTranslation.trigger` 和 `floatingTranslation.toggleAutoTranslation` 的绑定。
+
+翻译请求进行时，状态栏会显示「正在翻译…」，请求结束后恢复当前模式。
 
 可在 VS Code 设置中配置以下项目：
 
-| 配置项                                               | 说明                                                               |
-| ---------------------------------------------------- | ------------------------------------------------------------------ |
-| `floating-translation.sourceLanguage`                | 待翻译文本的源语言代码。                                           |
-| `floating-translation.targetLanguage`                | 译文的目标语言代码；留空时使用 VS Code 当前显示语言。              |
-| `floating-translation.translationTool`               | 当前使用的翻译服务，可选 `aliyun`、`baidu` 或 `openaiCompatible`。 |
-| `floating-translation.translationMode`               | 控制发送给翻译服务的内容范围和受保护内容的处理方式。               |
-| `floating-translation.credentialStorage`             | 凭据存储方式，可选明文设置 `settings` 或加密存储 `secretStorage`。 |
-| `floating-translation.maxCacheCount`                 | 当前工作区最多保存的翻译缓存条目数，必须大于或等于 `1`。           |
-| `floating-translation.generalPlatformCredentials`    | 一般翻译开发平台请求上限与凭据配置。                               |
-| `floating-translation.openAiCompatibleConfiguration` | OpenAI 兼容服务的请求地址、API Key、模型和附加翻译偏好配置。       |
+| 配置项                                               | 说明                                                                                   |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `floating-translation.triggerModifier`               | Windows 自然 Hover 的翻译辅助键。可选 `ctrl`、`alt`、`shift`、`meta`，默认为 `shift`。 |
+| `floating-translation.sourceLanguage`                | 待翻译文本的源语言代码。                                                               |
+| `floating-translation.targetLanguage`                | 译文的目标语言代码；留空时使用 VS Code 当前显示语言。                                  |
+| `floating-translation.translationTool`               | 当前使用的翻译服务，可选 `aliyun`、`baidu` 或 `openaiCompatible`。                     |
+| `floating-translation.translationMode`               | 控制发送给翻译服务的内容范围和受保护内容的处理方式。                                   |
+| `floating-translation.credentialStorage`             | 凭据存储方式，可选明文设置 `settings` 或加密存储 `secretStorage`。                     |
+| `floating-translation.maxCacheCount`                 | 当前工作区最多保存的翻译缓存条目数，必须大于或等于 `1`。                               |
+| `floating-translation.generalPlatformCredentials`    | 一般翻译开发平台请求上限与凭据配置。                                                   |
+| `floating-translation.openAiCompatibleConfiguration` | OpenAI 兼容服务的请求地址、API Key、模型和附加翻译偏好配置。                           |
 
 ### `floating-translation.translationMode`
 
@@ -166,8 +169,9 @@ OpenAI 兼容请求使用非流式响应，单次请求超时为 30 秒，并以
 
 ## 警告与已知限制
 
-- 手动模式下，读取原文和缓存后，扩展结束本轮 Hover 查询。VS Code 在读取原文或等待已启动的翻译期间仍可能显示原生「正在加载…」。程序调用 `vscode.executeHoverProvider` 也会进入相同的 Provider，公开 API 没有提供触发来源。 [VS Code Hover Provider API](https://code.visualstudio.com/api/references/vscode-api#HoverProvider)
-- 手动触发翻译时，如果当前 Hover 已结束查询，扩展用 `editor.action.showHover` 在原位置重开。VS Code 将它视为键盘触发的 Hover。启用 `editor.hover.sticky` 时可在其中滚动，可按 `Esc` 关闭。
+- 默认编辑器设置下，鼠标已停在符号上时，单独按下辅助键通常不会让 VS Code 发起新一轮 Hover。请先按住键，再移开鼠标并悬停回来。辅助键状态在 Provider 开始时读取一次。程序调用 `vscode.executeHoverProvider` 也会进入同一 Provider，公开 API 没有提供触发来源。 [VS Code Hover 控制器](https://github.com/microsoft/vscode/blob/1.150.0/src/vs/editor/contrib/hover/browser/contentHoverController.ts)
+- VS Code 等待原文或翻译期间可能显示原生「正在加载…」。快捷键翻译会在需要时用 `editor.action.showHover` 重开 Hover。VS Code 将重开的 Hover 视为键盘触发。
+- 使用 Remote SSH 时，扩展安装在本地 VS Code 并运行于本地 UI Extension Host。工作区语言服务可运行在远端，翻译请求和本地模型地址从客户端访问。缓存仍按工作区保存在 VS Code 中，`SecretStorage` 的凭据由客户端保管。 [VS Code 远程扩展说明](https://code.visualstudio.com/api/advanced-topics/remote-extensions)
 - 启用自动模式后，浏览到未缓存的 Hover 就可能向所配置的翻译服务发送文本。远程服务的数据留存、日志和费用由该服务及账号配置决定。
 
 > [!WARNING]
@@ -212,20 +216,16 @@ npm test
 npm run package
 ```
 
-构建结果位于 `dist/`。如需生成可安装和分发的 VSIX 文件，请先安装 VS Code 官方打包工具：
+构建结果位于 `dist/`。如需生成可安装和分发的 VSIX 文件，在项目根目录使用已有的开发依赖打包：
 
 ```shell
-npm install -g @vscode/vsce
-```
-
-然后在项目根目录执行：
-
-```shell
-vsce package
+npm run vsix
 ```
 
 `vsce package` 会自动执行 `vscode:prepublish`，由该脚本调用 `npm run package` 完成生产构建，并根据 `.vscodeignore` 排除不需要分发的文件。
 打包完成后，项目根目录会生成 `floating-translation-<version>.vsix`。
+
+包含原生辅助键检测的 VSIX 应在目标架构的 Windows 上安装依赖后打包，或在打包前为目标架构安装对应的 Koffi 预编译包。CI 在 Windows x64 上生成通用 VSIX，其中包含 Windows x64 的预编译模块。其他桌面平台可安装该 VSIX 并使用自动模式和备用快捷键。
 
 可通过 VS Code 扩展视图右上角的“从 VSIX 安装...”安装该文件，也可以使用命令行：
 

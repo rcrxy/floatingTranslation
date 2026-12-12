@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { ConfigTool } from "./Utils/ConfigTool";
 import { output, outputChannelName } from "./Utils/output";
 import { TranslationCache } from "./Utils/TranslationCache";
+import { createModifierReader, loadWindowsKeyState } from "./Utils/ModifierState";
 import { registerHoverTranslation } from "./HoverTranslation";
 
 /** 注册 Hover 交互和凭据管理命令。 */
@@ -26,7 +27,16 @@ export function activate(context: vscode.ExtensionContext): void {
       );
    });
 
-   const invalidateHover = registerHoverTranslation(context, configTool, translationCache);
+   // Remote SSH 下也仅在运行桌面界面的本地扩展宿主读取操作系统按键。
+   const isLocalDesktop =
+      context.extension.extensionKind === vscode.ExtensionKind.UI && vscode.env.uiKind === vscode.UIKind.Desktop;
+   const readModifier = isLocalDesktop
+      ? createModifierReader(loadWindowsKeyState, (error) => {
+           output.appendLine(vscode.l10n.t("Modifier key detection is unavailable: {error}", { error: formatError(error) }));
+        })
+      : () => false;
+
+   const invalidateHover = registerHoverTranslation(context, configTool, translationCache, readModifier);
 
    // 输入框只负责收集凭据，实际存储位置由 ConfigTool 根据用户设置决定。
    const configureCredentialsCommand = vscode.commands.registerCommand("floatingTranslation.configureCredentials", async () => {
