@@ -2,7 +2,7 @@
    "name": "floating-translation",
    "displayName": "Floating Translation",
    "description": "%extension.description%",
-   "version": "0.0.8",
+   "version": "0.1.0",
    "publisher": "zeco",
    "icon": "resources/ft_logo.png",
    "license": "SEE LICENSE IN LICENSE",
