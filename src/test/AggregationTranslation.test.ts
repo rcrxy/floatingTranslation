@@ -3,9 +3,21 @@ import type { FloatingTranslationConfiguration } from "../@types/TranslationConf
 import type { TranslatableContent, TranslationPlaceholder } from "../@types/TranslatableContent";
 import { AggregationTranslation, hasTranslatableContent, translateContents } from "../AggregationTranslation";
 import { OllamaLifecycle } from "../modules/OllamaLifecycle";
-import type { ConfigTool } from "../Utils/ConfigTool";
+import { type ConfigTool, normalizeTranslationMode } from "../Utils/ConfigTool";
 
 suite("AggregationTranslation", () => {
+   test("缺省或无效翻译尺度使用代码块保护，保留显式选择的本地隔离", async () => {
+      assert.equal(normalizeTranslationMode(""), "codeBlocks");
+      assert.equal(normalizeTranslationMode("invalid"), "codeBlocks");
+      assert.equal(normalizeTranslationMode("localPlaceholders"), "localPlaceholders");
+      const sourceText = "Text\n\n```ts\nconst value = 1;\n```";
+      const result = await translateContents([{ sourceText, value: [] }], async (texts) => {
+         assert.deepEqual(texts, ["Text"]);
+         return ["译文"];
+      });
+      assert.equal(result, sourceText.replace("Text", "译文"));
+   });
+
    test("配置读取完成前允许上层终止翻译任务", async () => {
       let resolveConfiguration: (configuration: FloatingTranslationConfiguration) => void = () => undefined;
       const configurationPromise = new Promise<FloatingTranslationConfiguration>((resolve) => {

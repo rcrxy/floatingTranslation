@@ -9,7 +9,7 @@ import { OpenAiCompatibleTranslation } from "./modules/openaiCompatible";
 import type { OllamaLifecycle } from "./modules/OllamaLifecycle";
 import { OllamaTranslation, normalizeBase } from "./modules/ollama";
 import { buildTranslationPrompt } from "./Utils/TranslationPrompt";
-import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
+import { ConfigTool, defaultTranslationMode, normalizeTranslationMode } from "./Utils/ConfigTool";
 import { output } from "./Utils/output";
 import { restoreTranslationPlaceholders } from "./Utils/TranslatableContentAnalyzer";
 
@@ -172,7 +172,7 @@ function outputTranslationInvocation(
 export async function translateContents(
    contents: readonly TranslatableContent[],
    translate: TranslationInvoker,
-   mode: TranslationMode = "localPlaceholders",
+   mode: TranslationMode = defaultTranslationMode,
 ): Promise<string> {
    switch (mode) {
       case "fullText":
@@ -290,7 +290,7 @@ async function translateWithRemotePlaceholders(
    );
 }
 
-/** 使用默认方案：占位符保留在本地，只把 token 之间的自然语言发送给平台。 */
+/** 占位符保留在本地，只把 token 之间的自然语言发送给平台。 */
 async function translateWithLocalPlaceholders(
    contents: readonly TranslatableContent[],
    translate: TranslationInvoker,

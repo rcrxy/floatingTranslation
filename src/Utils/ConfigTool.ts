@@ -18,6 +18,8 @@ interface GeneralPlatformCredentials extends Readonly<Record<GeneralPlatformCred
    readonly QPS: number;
 }
 
+export const defaultTranslationMode: TranslationMode = "codeBlocks";
+
 const configurationSection = "floating-translation";
 const generalPlatformCredentialsSetting = "generalPlatformCredentials";
 const openAiCompatibleConfigurationSetting = "openAiCompatibleConfiguration";
@@ -63,7 +65,7 @@ const defaultGeneralPlatformCredentials: GeneralPlatformCredentials = {
 // 代码侧默认值与 package.json 保持一致，确保配置清单异常时仍有确定行为。
 const defaultValues: FloatingTranslationConfiguration = {
    translationTool: "aliyun",
-   translationMode: "localPlaceholders",
+   translationMode: defaultTranslationMode,
    credentialStorage: "settings",
    aliyunAccessKeyId: "",
    aliyunAccessKeySecret: "",
@@ -312,7 +314,7 @@ function normalizeThinkingMode(value: unknown): ThinkingMode {
    }
 }
 
-/** 将未知设置值回退到不会把占位符发送给第三方服务的默认模式。 */
+/** 未识别的翻译尺度沿用扩展清单中的默认模式。 */
 export function normalizeTranslationMode(value: string): TranslationMode {
    switch (value) {
       case "fullText":
@@ -321,6 +323,6 @@ export function normalizeTranslationMode(value: string): TranslationMode {
       case "localPlaceholders":
          return value;
       default:
-         return "localPlaceholders";
+         return defaultTranslationMode;
    }
 }

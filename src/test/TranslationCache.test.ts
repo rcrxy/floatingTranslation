@@ -1,5 +1,6 @@
 import * as assert from "node:assert/strict";
 import type * as vscode from "vscode";
+import { buildTranslationPrompt } from "../Utils/TranslationPrompt";
 import { createTranslationCacheKey, TranslationCache } from "../Utils/TranslationCache";
 
 suite("TranslationCache", () => {
@@ -16,6 +17,25 @@ suite("TranslationCache", () => {
       assert.match(key, /^[0-9a-f]{64}$/);
       assert.notEqual(key, createTranslationCacheKey({ ...context, targetLanguage: "ja" }));
       assert.doesNotMatch(key, /content-key/);
+   });
+
+   test("AI 缓存键按最终系统提示词计算，内置提示词变化后不复用旧译文", () => {
+      for (const translationTool of ["ollama", "openaiCompatible"]) {
+         for (const translationMode of ["fullText", "codeBlocks", "remotePlaceholders", "localPlaceholders"] as const) {
+            const context = {
+               contentKey: "text",
+               translationTool,
+               translationMode,
+               sourceLanguage: "en",
+               targetLanguage: "zh",
+            };
+            const key = (customPrompt: string) => createTranslationCacheKey({ ...context, customPrompt });
+            const builtin = buildTranslationPrompt(translationMode, "en", "zh", "");
+            assert.equal(key(""), key(builtin));
+            assert.equal(key("  "), key(builtin));
+            assert.notEqual(key(""), key(builtin + "\nDifferent instruction."));
+         }
+      }
    });
 
    test("两类模型服务的缓存键区分各个采样参数和思考模式", () => {
