@@ -1,4 +1,6 @@
 import * as vscode from "vscode";
+import { describeFailure, TranslationFailure } from "../Utils/TranslationFailure";
+import type { TranslationTrace } from "../Utils/TranslationTrace";
 import type { ModelParameters, OllamaConfiguration } from "../@types/TranslationConfiguration";
 import { OllamaApi } from "./ollama";
 
@@ -114,6 +116,7 @@ export class OllamaLifecycle {
       texts: readonly string[],
       signal: AbortSignal,
       parameters?: ModelParameters,
+      trace?: TranslationTrace,
    ): Promise<string[]> {
       const session = this.current;
       if (!session) throw this.configurationError ?? new Error(vscode.l10n.t("The translation request was terminated"));
@@ -122,9 +125,15 @@ export class OllamaLifecycle {
          combined.throwIfAborted();
          this.stopTimer(session);
          try {
+            trace?.step("inspect");
             const resident = await this.inspect(session, combined);
+            if (trace) trace.resident = resident;
             combined.throwIfAborted();
-            if (resident === false) await this.load(session, combined);
+            if (resident === false) {
+               trace?.step("load");
+               await this.load(session, combined);
+            }
+            trace?.step("translate");
             const results: string[] = [];
             for (const text of texts) {
                combined.throwIfAborted();
@@ -185,7 +194,9 @@ export class OllamaLifecycle {
       } catch (error) {
          signal.throwIfAborted();
          session.origin = "unknown";
-         this.report(error);
+         this.report(
+            new TranslationFailure(vscode.l10n.t("Model status unknown: {reason}", { reason: describeFailure(error) })),
+         );
          return undefined;
       }
    }

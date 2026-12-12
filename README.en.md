@@ -232,9 +232,15 @@ The extension combines content returned by all Hover Providers at the most recen
 > Both placeholder modes remove list, heading, and blockquote markers before translating the text, so list, heading, and blockquote styling may be lost in translations. Bold, italics, strikethrough, and complete Markdown links are currently protected as a whole, so their visible text is not translated either. Code identifier protection is heuristic and cannot cover every naming pattern. Full-text and code block protection modes use the original Markdown, but the translation service may rewrite its formatting.
 
 > [!WARNING]
-> **Extension output may contain text submitted for translation.**
+> **Review hostnames and model names before sharing logs.**
 >
-> The `Floating Translation` output channel records the translation service, character count, and concurrency. When Ollama or an OpenAI-compatible service is used, it also records the endpoint and model identifier. If a translation service loses a placeholder, diagnostic output includes the related source text and translation. Be mindful of the visibility and retention of VS Code output logs when processing sensitive content.
+> The `Floating Translation` output channel reports service, translation mode, cache status, segment count, character count, concurrency and stage timings per task. For AI endpoints, it shows only the scheme, host and port, plus model names matching the accepted format. Redact private hostnames and model names before sharing logs.
+
+### Timings and failure diagnostics
+
+Natural Hover timing starts when reading the Hover. A forced refresh starts with previously captured content. Only stages actually entered are listed. Cache hits skip translation. Ollama also reports queue or warmup wait, status lookup and explicit model loading separately. Translation time covers the entire batch, including rate limiting, without adding concurrent segment durations together. Total time ends at assembly, failure or cancellation and excludes background cache writes and UI rendering.
+
+Manual failures show a brief notification. Automatic failures only appear in the output channel. Check the failed stage, HTTP status or service code. Server messages are used to classify errors without echoing request or response bodies. A generic 404 can indicate an endpoint or model issue. Missing placeholders are logged by token only. The Hover still shows the recovery details.
 
 ## Development
 

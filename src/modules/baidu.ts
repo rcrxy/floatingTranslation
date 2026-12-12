@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import * as vscode from "vscode";
+import { TranslationFailure, requestJson } from "../Utils/TranslationFailure";
 import type { TranslationProvider } from "../@types/TranslationProvider";
 import type { BaiduTranslationOptions } from "../@types/TranslationProviderOptions";
 import { getConcurrentRequestCount, mapWithConcurrency, normalizePositiveInteger } from "../Utils/ConcurrentRequestExecutor";
@@ -15,8 +16,6 @@ interface BaiduTranslationResult {
 }
 
 interface BaiduTranslationResponse {
-   readonly error_code?: string | number;
-   readonly error_msg?: string;
    readonly trans_result?: readonly BaiduTranslationResult[];
 }
 
@@ -61,7 +60,7 @@ export class BaiduTranslation implements TranslationProvider {
    /** 使用有限速率和并发翻译多段非空文本，返回结果顺序与输入文本顺序一致。 */
    public async invoke(texts: readonly string[]): Promise<string[]> {
       if (!this.appId || !this.appKey) {
-         throw new Error(vscode.l10n.t("Configure the Baidu Translate APPID and secret key first"));
+         throw new TranslationFailure(vscode.l10n.t("Configure the Baidu Translate APPID and secret key first"));
       }
 
       return mapWithConcurrency(texts, this.concurrency, (text, signal) => this.translate(text, signal), {
@@ -75,7 +74,7 @@ export class BaiduTranslation implements TranslationProvider {
       const sourceText = text.trim();
 
       if (!sourceText) {
-         throw new Error(vscode.l10n.t("Text submitted to Baidu Translate cannot be empty"));
+         throw new TranslationFailure(vscode.l10n.t("Text submitted to Baidu Translate cannot be empty"));
       }
 
       const salt = randomBytes(16).toString("hex");
@@ -89,46 +88,27 @@ export class BaiduTranslation implements TranslationProvider {
          sign,
       });
 
-      let response: Response;
-
-      try {
-         response = await this.fetchImplementation(endpoint, {
+      const responseBody = await requestJson<BaiduTranslationResponse>(
+         "baidu",
+         this.fetchImplementation,
+         endpoint,
+         {
             method: "POST",
-            headers: {
-               "Content-Type": "application/x-www-form-urlencoded",
-            },
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
             body: requestBody,
-            signal: AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMilliseconds)]),
-         });
-      } catch (error) {
-         const message = error instanceof Error ? error.message : String(error);
-
-         throw new Error(vscode.l10n.t("Baidu Translate request failed: {message}", { message }), { cause: error });
-      }
-
-      if (!response.ok) {
-         throw new Error(
-            vscode.l10n.t("Baidu Translate request failed with HTTP status: {status}", {
-               status: response.status,
-            }),
-         );
-      }
-
-      const responseBody = (await response.json()) as BaiduTranslationResponse;
-
-      if (responseBody.error_code !== undefined) {
-         throw new Error(
-            vscode.l10n.t("Baidu Translate request failed with code {code}: {message}", {
-               code: responseBody.error_code,
-               message: responseBody.error_msg ?? vscode.l10n.t("unknown"),
-            }),
-         );
-      }
+         },
+         signal,
+         requestTimeoutMilliseconds,
+      );
 
       const translatedResults = responseBody.trans_result;
 
-      if (!translatedResults?.length || translatedResults.some((result) => typeof result.dst !== "string")) {
-         throw new Error(vscode.l10n.t("The Baidu Translate response did not contain a valid translation"));
+      if (
+         !Array.isArray(translatedResults) ||
+         !translatedResults.length ||
+         translatedResults.some((result) => typeof result?.dst !== "string" || !result.dst.trim())
+      ) {
+         throw new TranslationFailure(vscode.l10n.t("The Baidu Translate response did not contain a valid translation"));
       }
 
       return translatedResults.map((result) => result.dst).join("\n");

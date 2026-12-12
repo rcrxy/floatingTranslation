@@ -6,6 +6,7 @@ import type {
    TranslatableContentValue,
    TranslationPlaceholder,
 } from "../@types/TranslatableContent";
+import { TranslationFailure } from "./TranslationFailure";
 import { output } from "./output";
 
 /** 当前正在收集的 Markdown 代码围栏特征。 */
@@ -42,7 +43,7 @@ export function restoreTranslationPlaceholders(
    // 译文不得引入原文中不存在的占位符，否则无法判断其真实来源。
    for (const token of translatedTokens) {
       if (!expectedTokens.has(token)) {
-         throw new Error(
+         throw new TranslationFailure(
             vscode.l10n.t("The translation contains an unknown placeholder: {placeholder}", { placeholder: token }),
          );
       }
@@ -61,7 +62,7 @@ export function restoreTranslationPlaceholders(
       }
 
       if (occurrenceCount > 1) {
-         throw new Error(
+         throw new TranslationFailure(
             vscode.l10n.t("Unexpected placeholder count for {placeholder}: expected 1, received {count}", {
                placeholder: placeholder.token,
                count: occurrenceCount,
@@ -75,13 +76,9 @@ export function restoreTranslationPlaceholders(
    if (missingPlaceholders.length > 0) {
       // 丢失内容不能安全定位回原段落，因此以诊断代码块附加，确保信息仍可见。
       output.appendLine(
-         [
-            vscode.l10n.t("Placeholders were not fully restored: {placeholders}", {
-               placeholders: missingPlaceholders.map((placeholder) => placeholder.token).join(", "),
-            }),
-            vscode.l10n.t("Source content:\n{content}", { content: sourceText }),
-            vscode.l10n.t("Translated content:\n{content}", { content: translatedText }),
-         ].join("\n"),
+         vscode.l10n.t("Placeholders were not fully restored: {placeholders}", {
+            placeholders: missingPlaceholders.map((placeholder) => placeholder.token).join(", "),
+         }),
       );
       restoredText += `\n\n${createMissingPlaceholderCodeBlock(missingPlaceholders)}`;
    }

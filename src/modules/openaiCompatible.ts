@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { TranslationFailure, requestJson } from "../Utils/TranslationFailure";
 import type { TranslationProvider } from "../@types/TranslationProvider";
 import { buildTranslationPrompt } from "../Utils/TranslationPrompt";
 import type { OpenAiCompatibleTranslationOptions } from "../@types/TranslationProviderOptions";
@@ -67,11 +68,11 @@ export class OpenAiCompatibleTranslation implements TranslationProvider {
    /** 使用有限并发逐段翻译，返回结果顺序与输入文本顺序一致。 */
    public async invoke(texts: readonly string[]): Promise<string[]> {
       if (!this.apiKey) {
-         throw new Error(vscode.l10n.t("Configure the OpenAI-compatible service API key first"));
+         throw new TranslationFailure(vscode.l10n.t("Configure the OpenAI-compatible service API key first"));
       }
 
       if (!this.model) {
-         throw new Error(vscode.l10n.t("Configure the OpenAI-compatible service model identifier first"));
+         throw new TranslationFailure(vscode.l10n.t("Configure the OpenAI-compatible service model identifier first"));
       }
 
       return mapWithConcurrency(texts, this.concurrency, (text, signal) => this.translate(text, signal), {
@@ -84,15 +85,16 @@ export class OpenAiCompatibleTranslation implements TranslationProvider {
       const sourceText = text.trim();
 
       if (!sourceText) {
-         throw new Error(vscode.l10n.t("Text submitted to the OpenAI-compatible service cannot be empty"));
+         throw new TranslationFailure(vscode.l10n.t("Text submitted to the OpenAI-compatible service cannot be empty"));
       }
 
       const mode = this.parameters?.think ?? "off";
       const think = mode !== "off";
-      let response: Response;
-
-      try {
-         response = await this.fetchImplementation(this.endpoint, {
+      const responseBody = await requestJson<ChatCompletionResponse>(
+         "openaiCompatible",
+         this.fetchImplementation,
+         this.endpoint,
+         {
             method: "POST",
             headers: {
                Authorization: `Bearer ${this.apiKey}`,
@@ -119,39 +121,18 @@ export class OpenAiCompatibleTranslation implements TranslationProvider {
                        reasoning_effort: mode === "off" ? "none" : mode === "on" ? undefined : mode,
                     }),
             }),
-            signal: AbortSignal.any([signal, AbortSignal.timeout(this.requestTimeoutMilliseconds)]),
-         });
-      } catch (error) {
-         const message = error instanceof Error ? error.message : String(error);
-
-         throw new Error(vscode.l10n.t("OpenAI-compatible service request failed: {message}", { message }), {
-            cause: error,
-         });
-      }
-
-      if (!response.ok) {
-         throw new Error(
-            vscode.l10n.t("OpenAI-compatible service request failed with HTTP status: {status}", {
-               status: response.status,
-            }),
-         );
-      }
-
-      let responseBody: ChatCompletionResponse;
-
-      try {
-         responseBody = (await response.json()) as ChatCompletionResponse;
-      } catch (error) {
-         throw new Error(vscode.l10n.t("The OpenAI-compatible service response is not valid JSON"), {
-            cause: error,
-         });
-      }
+         },
+         signal,
+         this.requestTimeoutMilliseconds,
+      );
 
       const message = responseBody.choices?.[0]?.message;
       const content = message?.content;
 
       if (typeof content !== "string" || !content.trim()) {
-         throw new Error(vscode.l10n.t("The OpenAI-compatible service response did not contain a valid translation"));
+         throw new TranslationFailure(
+            vscode.l10n.t("The OpenAI-compatible service response did not contain a valid translation"),
+         );
       }
 
       return content.trim();
@@ -163,7 +144,7 @@ function normalizeEndpoint(value: string): string {
    const endpoint = value.trim();
 
    if (!endpoint) {
-      throw new Error(vscode.l10n.t("Configure the complete OpenAI-compatible service endpoint first"));
+      throw new TranslationFailure(vscode.l10n.t("Configure the complete OpenAI-compatible service endpoint first"));
    }
 
    let url: URL;
@@ -171,11 +152,11 @@ function normalizeEndpoint(value: string): string {
    try {
       url = new URL(endpoint);
    } catch (error) {
-      throw new Error(vscode.l10n.t("The OpenAI-compatible service endpoint is invalid"), { cause: error });
+      throw new TranslationFailure(vscode.l10n.t("The OpenAI-compatible service endpoint is invalid"), { cause: error });
    }
 
    if (url.protocol !== "https:" && url.protocol !== "http:") {
-      throw new Error(vscode.l10n.t("The OpenAI-compatible service endpoint supports only HTTP or HTTPS"));
+      throw new TranslationFailure(vscode.l10n.t("The OpenAI-compatible service endpoint supports only HTTP or HTTPS"));
    }
 
    return url.toString();

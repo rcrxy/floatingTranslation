@@ -4,6 +4,7 @@ import { output, outputChannelName } from "./Utils/output";
 import { TranslationCache } from "./Utils/TranslationCache";
 import { createModifierReader, loadWindowsKeyState } from "./Utils/ModifierState";
 import { registerHoverTranslation } from "./HoverTranslation";
+import { describeFailure } from "./Utils/TranslationFailure";
 import { OllamaLifecycle } from "./modules/OllamaLifecycle";
 
 let lifecycle: OllamaLifecycle | undefined;
@@ -47,7 +48,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
    const ollama = new OllamaLifecycle((error) => {
       if (lifecycle === ollama) {
-         output.appendLine(vscode.l10n.t("Ollama lifecycle error: {error}", { error: formatError(error) }));
+         output.appendLine(vscode.l10n.t("Ollama lifecycle error: {error}", { error: describeFailure(error) }));
       }
    });
    lifecycle = ollama;

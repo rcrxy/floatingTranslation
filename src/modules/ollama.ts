@@ -1,4 +1,6 @@
 import * as vscode from "vscode";
+import { TranslationFailure, requestJson } from "../Utils/TranslationFailure";
+import type { TranslationTrace } from "../Utils/TranslationTrace";
 import type { TranslationProvider } from "../@types/TranslationProvider";
 import type { ModelParameters, OllamaConfiguration } from "../@types/TranslationConfiguration";
 import type { OllamaLifecycle } from "./OllamaLifecycle";
@@ -8,13 +10,12 @@ interface OllamaResponse {
    readonly done?: boolean;
    readonly message?: { readonly content?: unknown };
    readonly models?: unknown;
-   readonly error?: unknown;
 }
 
 export function normalizeBase(value: string): string {
    const url = URL.parse(value);
    if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password || /[?#]/.test(value)) {
-      throw new Error(vscode.l10n.t("Invalid Ollama base URL"));
+      throw new TranslationFailure(vscode.l10n.t("Invalid Ollama base URL"));
    }
    return url.href.replace(/\/+$/, "");
 }
@@ -29,7 +30,7 @@ export class OllamaApi {
    ) {
       this.endpoint = normalizeBase(config.endpoint);
       this.model = config.model;
-      if (!this.model) throw new Error(vscode.l10n.t("Configure the Ollama model first"));
+      if (!this.model) throw new TranslationFailure(vscode.l10n.t("Configure the Ollama model first"));
    }
 
    /** 未写标签时，Ollama 返回的运行名称通常包含 :latest。 */
@@ -81,26 +82,20 @@ export class OllamaApi {
    }
 
    private async request(path: "ps" | "generate" | "chat", signal: AbortSignal, fields?: object): Promise<OllamaResponse> {
-      signal.throwIfAborted();
-      const timeout = AbortSignal.timeout(path === "ps" ? 3000 : 120_000);
-      const response = await this.send(`${this.endpoint}/api/${path}`, {
-         method: fields ? "POST" : "GET",
-         redirect: "error",
-         headers: fields ? { "Content-Type": "application/json" } : undefined,
-         body: fields ? JSON.stringify({ model: this.model, stream: false, ...fields }) : undefined,
-         signal: AbortSignal.any([signal, timeout]),
-      }).catch((cause) => {
-         signal.throwIfAborted();
-         throw new Error(vscode.l10n.t("Ollama request failed or timed out"), { cause });
-      });
-      if (!response.ok) {
-         throw new Error(vscode.l10n.t("Ollama request failed with HTTP status: {status}", { status: response.status }));
-      }
-      const result = (await response.json().catch(() => {
-         signal.throwIfAborted();
-         throw invalidResponse();
-      })) as OllamaResponse;
-      if (!result || result.error || (fields && result.done !== true)) throw invalidResponse();
+      const result = await requestJson<OllamaResponse>(
+         "ollama",
+         this.send,
+         `${this.endpoint}/api/${path}`,
+         {
+            method: fields ? "POST" : "GET",
+            redirect: "error",
+            headers: fields ? { "Content-Type": "application/json" } : undefined,
+            body: fields ? JSON.stringify({ model: this.model, stream: false, ...fields }) : undefined,
+         },
+         signal,
+         path === "ps" ? 3000 : 120_000,
+      );
+      if (fields && result.done !== true) throw invalidResponse();
       return result;
    }
 }
@@ -114,7 +109,7 @@ function canonicalName(value: string): string {
 }
 
 function invalidResponse(): Error {
-   return new Error(vscode.l10n.t("Invalid or incomplete Ollama response"));
+   return new TranslationFailure(vscode.l10n.t("Invalid or incomplete Ollama response"));
 }
 
 export class OllamaTranslation implements TranslationProvider {
@@ -125,6 +120,7 @@ export class OllamaTranslation implements TranslationProvider {
       private readonly lifecycle: OllamaLifecycle,
       private readonly prompt: string,
       private readonly parameters?: ModelParameters,
+      private readonly trace?: TranslationTrace,
    ) {}
 
    public getConcurrentRequestCount(count: number): number {
@@ -140,8 +136,9 @@ export class OllamaTranslation implements TranslationProvider {
       signal.throwIfAborted();
       if (!texts.length) return [];
       const segments = texts.map((text) => text.trim());
-      if (segments.some((text) => !text)) throw new Error(vscode.l10n.t("Text submitted to Ollama cannot be empty"));
+      if (segments.some((text) => !text))
+         throw new TranslationFailure(vscode.l10n.t("Text submitted to Ollama cannot be empty"));
       // 等待预热时允许当前任务立即取消，后台预热仍由模型会话管理。
-      return waitWithSignal(this.lifecycle.translate(this.prompt, segments, signal, this.parameters), signal);
+      return waitWithSignal(this.lifecycle.translate(this.prompt, segments, signal, this.parameters, this.trace), signal);
    }
 }

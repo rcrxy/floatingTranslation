@@ -10,7 +10,8 @@ import type { OllamaLifecycle } from "./modules/OllamaLifecycle";
 import { OllamaTranslation, normalizeBase } from "./modules/ollama";
 import { buildTranslationPrompt } from "./Utils/TranslationPrompt";
 import { ConfigTool, defaultTranslationMode, normalizeTranslationMode } from "./Utils/ConfigTool";
-import { output } from "./Utils/output";
+import { TranslationFailure } from "./Utils/TranslationFailure";
+import type { TranslationTrace } from "./Utils/TranslationTrace";
 import { restoreTranslationPlaceholders } from "./Utils/TranslatableContentAnalyzer";
 
 type TranslationPlanPart =
@@ -35,6 +36,7 @@ export function AggregationTranslation(
    contents: readonly TranslatableContent[],
    configTool: ConfigTool,
    ollama: OllamaLifecycle,
+   trace?: TranslationTrace,
 ): TranslationTask {
    let provider: TranslationProvider | undefined;
    let terminated = false;
@@ -58,10 +60,10 @@ export function AggregationTranslation(
             configTool.getSelect("targetLanguage") || vscode.env.language,
             customPrompt,
          );
-         provider = new OllamaTranslation(ollama, prompt, parameters);
+         provider = new OllamaTranslation(ollama, prompt, parameters, trace);
          return translateContents(
             contents,
-            createTranslationInvoker(provider, normalizeBase(config.endpoint), config.model),
+            createTranslationInvoker(provider, trace, normalizeBase(config.endpoint), config.model),
             mode,
          );
       }
@@ -69,7 +71,7 @@ export function AggregationTranslation(
       const configuration = await configTool.getAll();
 
       if (terminated) {
-         throw new Error(vscode.l10n.t("The translation request was terminated"));
+         throw new TranslationFailure(vscode.l10n.t("The translation request was terminated"));
       }
 
       // 空源语言交给服务自动识别；空目标语言跟随 VS Code 当前显示语言。
@@ -87,7 +89,7 @@ export function AggregationTranslation(
             });
             provider = aliyun;
 
-            return translateContents(contents, createTranslationInvoker(aliyun), configuration.translationMode);
+            return translateContents(contents, createTranslationInvoker(aliyun, trace), configuration.translationMode);
          }
          case "baidu": {
             const baidu = new BaiduTranslation({
@@ -99,7 +101,7 @@ export function AggregationTranslation(
             });
             provider = baidu;
 
-            return translateContents(contents, createTranslationInvoker(baidu), configuration.translationMode);
+            return translateContents(contents, createTranslationInvoker(baidu, trace), configuration.translationMode);
          }
          case "openaiCompatible": {
             const openAiCompatible = new OpenAiCompatibleTranslation({
@@ -117,6 +119,7 @@ export function AggregationTranslation(
                contents,
                createTranslationInvoker(
                   openAiCompatible,
+                  trace,
                   configuration.openAiCompatibleEndpoint,
                   configuration.openAiCompatibleModel,
                ),
@@ -124,48 +127,28 @@ export function AggregationTranslation(
             );
          }
          default:
-            throw new Error(
+            throw new TranslationFailure(
                vscode.l10n.t("Unsupported translation service: {service}", {
-                  service: configuration.translationTool,
+                  service: vscode.l10n.t("unknown"),
                }),
             );
       }
    }
 }
 
-function createTranslationInvoker(provider: TranslationProvider, endpoint?: string, model?: string): TranslationInvoker {
-   return (sourceTexts) => {
-      outputTranslationInvocation(
-         provider.serviceName,
-         sourceTexts,
-         provider.getConcurrentRequestCount(sourceTexts.length),
-         endpoint,
-         model,
-      );
-      return provider.invoke(sourceTexts);
-   };
-}
-
-/** 输出本次真正提交给翻译服务的调用信息。 */
-function outputTranslationInvocation(
-   service: string,
-   sourceTexts: readonly string[],
-   concurrentRequestCount: number,
+function createTranslationInvoker(
+   provider: TranslationProvider,
+   trace?: TranslationTrace,
    endpoint?: string,
    model?: string,
-): void {
-   const characterCount = sourceTexts.reduce((count, sourceText) => count + sourceText.length, 0);
-   const fields = [
-      vscode.l10n.t("Translation service: {service}", { service }),
-      vscode.l10n.t("Characters to translate: {count}", { count: characterCount }),
-      vscode.l10n.t("Concurrent requests: {count}", { count: concurrentRequestCount }),
-   ];
-
-   if (endpoint !== undefined && model !== undefined) {
-      fields.push(vscode.l10n.t("Endpoint: {endpoint}", { endpoint }), vscode.l10n.t("Model: {model}", { model }));
-   }
-
-   output.appendLine(fields.join(vscode.l10n.t(", ")));
+): TranslationInvoker {
+   return async (sourceTexts) => {
+      trace?.invocation(provider, sourceTexts, endpoint, model);
+      trace?.step(provider instanceof OllamaTranslation ? "queue" : "translate");
+      const result = await provider.invoke(sourceTexts);
+      trace?.step("restore");
+      return result;
+   };
 }
 
 /** 按配置的内容尺度翻译片段，并按原顺序重建最终 Markdown。 */
@@ -314,13 +297,15 @@ async function translateWithLocalPlaceholders(
 /** 调用平台并统一校验批量响应数量。 */
 async function invokeTranslation(sourceTexts: readonly string[], translate: TranslationInvoker): Promise<string[]> {
    if (sourceTexts.length === 0) {
-      throw new Error(vscode.l10n.t("There is no translatable content"));
+      throw new TranslationFailure(vscode.l10n.t("There is no translatable content"));
    }
 
    const translatedTexts = await translate(sourceTexts);
 
    if (translatedTexts.length !== sourceTexts.length) {
-      throw new Error(vscode.l10n.t("The number of translations returned by the service does not match the source text count"));
+      throw new TranslationFailure(
+         vscode.l10n.t("The number of translations returned by the service does not match the source text count"),
+      );
    }
 
    return translatedTexts;
