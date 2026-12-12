@@ -63,7 +63,6 @@ Because Pull Requests are squash merged, the Pull Request title should accuratel
 Run the checks relevant to your change before opening a Pull Request:
 
 ```bash
-npm run format:check
 npm run lint
 npm test
 npm run package

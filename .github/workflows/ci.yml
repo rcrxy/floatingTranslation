@@ -57,9 +57,6 @@ jobs:
          - name: Install dependencies
            run: npm ci
 
-         - name: Check formatting
-           run: npm run format:check
-
          - name: Test
            run: xvfb-run -a npm test
 

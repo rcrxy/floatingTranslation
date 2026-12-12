@@ -31,21 +31,21 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 
 可在 VS Code 设置中配置以下项目：
 
-| 配置项                                               | 说明                                                                                   |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `floating-translation.triggerModifier`               | Windows 自然 Hover 的翻译辅助键。可选 `ctrl`、`alt`、`shift`、`meta`，默认为 `shift`。 |
-| `floating-translation.enableModifierDoubleTap`       | 悬浮窗可见时双击辅助键翻译，默认开启。关闭后不影响按住辅助键悬停或 `Ctrl+Alt+T`。 |
-| `floating-translation.sourceLanguage`                | 待翻译文本的源语言代码。                                                               |
-| `floating-translation.targetLanguage`                | 译文的目标语言代码；留空时使用 VS Code 当前显示语言。                                  |
-| `floating-translation.translationTool`               | 当前使用的翻译服务，可选 `aliyun`、`baidu`、`openaiCompatible` 或 `ollama`。                     |
-| `floating-translation.translationMode`               | 控制发送给翻译服务的内容范围和受保护内容的处理方式。                                   |
-| `floating-translation.credentialStorage`             | 凭据存储方式，可选明文设置 `settings` 或加密存储 `secretStorage`。                     |
-| `floating-translation.maxCacheCount`                 | 当前工作区最多保存的翻译缓存条目数，必须大于或等于 `1`。                               |
-| `floating-translation.generalPlatformCredentials`    | 一般翻译开发平台请求上限与凭据配置。                                                   |
-| `floating-translation.modelParameters.*` | Ollama 与 OpenAI 兼容服务共用的采样参数和思考模式。 |
-| `floating-translation.prompts.*` | 按翻译尺度分别配置的系统提示词，Ollama 和 OpenAI 兼容服务共用。 |
-| `floating-translation.ollamaConfiguration.*` | Ollama 基础地址、模型、启动预加载和持续保活。 |
-| `floating-translation.openAiCompatibleConfiguration.*` | OpenAI 兼容服务的完整请求地址、API Key 和模型。 |
+| 配置项                                                 | 说明                                                                                   |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `floating-translation.triggerModifier`                 | Windows 自然 Hover 的翻译辅助键。可选 `ctrl`、`alt`、`shift`、`meta`，默认为 `shift`。 |
+| `floating-translation.enableModifierDoubleTap`         | 悬浮窗可见时双击辅助键翻译，默认开启。关闭后不影响按住辅助键悬停或 `Ctrl+Alt+T`。      |
+| `floating-translation.sourceLanguage`                  | 待翻译文本的源语言代码。                                                               |
+| `floating-translation.targetLanguage`                  | 译文的目标语言代码；留空时使用 VS Code 当前显示语言。                                  |
+| `floating-translation.translationTool`                 | 当前使用的翻译服务，可选 `aliyun`、`baidu`、`openaiCompatible` 或 `ollama`。           |
+| `floating-translation.translationMode`                 | 控制发送给翻译服务的内容范围和受保护内容的处理方式。                                   |
+| `floating-translation.credentialStorage`               | 凭据存储方式，可选明文设置 `settings` 或加密存储 `secretStorage`。                     |
+| `floating-translation.maxCacheCount`                   | 当前工作区最多保存的翻译缓存条目数，必须大于或等于 `1`。                               |
+| `floating-translation.generalPlatformCredentials`      | 一般翻译开发平台请求上限与凭据配置。                                                   |
+| `floating-translation.modelParameters.*`               | Ollama 与 OpenAI 兼容服务共用的采样参数和思考模式。                                    |
+| `floating-translation.prompts.*`                       | 按翻译尺度分别配置的系统提示词，Ollama 和 OpenAI 兼容服务共用。                        |
+| `floating-translation.ollamaConfiguration.*`           | Ollama 基础地址、模型、启动预加载和持续保活。                                          |
+| `floating-translation.openAiCompatibleConfiguration.*` | OpenAI 兼容服务的完整请求地址、API Key 和模型。                                        |
 
 ### `floating-translation.translationMode`
 
@@ -70,8 +70,8 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 
 ### OpenAI 兼容服务设置
 
-| 字段                       | 说明                                                                       |
-| -------------------------- | -------------------------------------------------------------------------- |
+| 字段                                                          | 说明                                                                       |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `floating-translation.openAiCompatibleConfiguration.endpoint` | 完整的 HTTP 或 HTTPS Chat Completions 请求地址；扩展不会自动拼接请求路径。 |
 | `floating-translation.openAiCompatibleConfiguration.apiKey`   | OpenAI 兼容服务的 API Key；凭据存储方式为 `settings` 时读取。              |
 | `floating-translation.openAiCompatibleConfiguration.model`    | 目标服务使用的模型标识符，必须与目标服务的模型列表一致。                   |
@@ -88,12 +88,12 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 
 以下四项使用 `floating-translation.modelParameters.` 前缀。切换 Ollama 和 OpenAI 兼容服务时保留同一套翻译偏好，各自的地址和模型独立保存。选择远程服务时，共享的自定义提示词也会发送给该服务，请勿写入敏感信息。
 
-| 设置后缀 | 默认值 | Ollama 请求字段 | OpenAI 兼容请求字段 |
-| --- | --- | --- | --- |
-| `temperature` | `null` | `options.temperature` | `temperature` |
-| `topK` | `null` | `options.top_k` | `top_k` |
-| `topP` | `null` | `options.top_p` | `top_p` |
-| `think` | `"off"` | `think` | `reasoning_effort`、`think`、`thinking.type`、`extra_body.enable_thinking` |
+| 设置后缀      | 默认值  | Ollama 请求字段       | OpenAI 兼容请求字段                                                        |
+| ------------- | ------- | --------------------- | -------------------------------------------------------------------------- |
+| `temperature` | `null`  | `options.temperature` | `temperature`                                                              |
+| `topK`        | `null`  | `options.top_k`       | `top_k`                                                                    |
+| `topP`        | `null`  | `options.top_p`       | `top_p`                                                                    |
+| `think`       | `"off"` | `think`               | `reasoning_effort`、`think`、`thinking.type`、`extra_body.enable_thinking` |
 
 采样参数留空时不发送，填写 `0` 会发送。两个服务共用以下思考模式，模式会影响翻译缓存，不影响预加载、续期或卸载。
 
@@ -108,12 +108,12 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 
 先启动 Ollama 并安装模型。将 `floating-translation.translationTool` 设为 `ollama`，再填写模型名称。扩展不下载模型、不发送 API Key，也不读取或迁移 OpenAI 兼容服务的配置。
 
-| 设置项 | 默认值 | 说明 |
-| --- | --- | --- |
-| `floating-translation.ollamaConfiguration.endpoint` | `http://localhost:11434` | HTTP(S) 基础地址，扩展自动追加 API 路径。 |
-| `floating-translation.ollamaConfiguration.model` | `""` | 必填，使用已安装的模型名称，可带标签。 |
-| `floating-translation.ollamaConfiguration.warmupOnStartup` | `false` | 扩展激活时异步预加载。运行中开启该选项在下次激活时生效。 |
-| `floating-translation.ollamaConfiguration.keepAlive` | `false` | 预加载成功或首次实际翻译成功后持续续期。缓存命中不会触发加载或续期。 |
+| 设置项                                                     | 默认值                   | 说明                                                                 |
+| ---------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------- |
+| `floating-translation.ollamaConfiguration.endpoint`        | `http://localhost:11434` | HTTP(S) 基础地址，扩展自动追加 API 路径。                            |
+| `floating-translation.ollamaConfiguration.model`           | `""`                     | 必填，使用已安装的模型名称，可带标签。                               |
+| `floating-translation.ollamaConfiguration.warmupOnStartup` | `false`                  | 扩展激活时异步预加载。运行中开启该选项在下次激活时生效。             |
+| `floating-translation.ollamaConfiguration.keepAlive`       | `false`                  | 预加载成功或首次实际翻译成功后持续续期。缓存命中不会触发加载或续期。 |
 
 扩展使用 [原生 Chat API](https://docs.ollama.com/api/chat) 串行翻译片段，每次只发送系统提示词和当前片段，设置 `stream: false`，默认发送 `think: false`。能否彻底关闭思考取决于模型。预加载和续期使用 [空请求](https://docs.ollama.com/faq) 调用 `/api/generate`，不生成文本。预加载期间翻译排队等待，预加载失败仍可翻译。单次加载或翻译超时为 120 秒。
 
@@ -149,12 +149,12 @@ OpenAI 兼容请求使用非流式响应，单次请求超时为 30 秒，并以
 
 Ollama 和 OpenAI 兼容服务共用以下四项多行设置。每次只读取当前翻译尺度对应的提示词，修改其他尺度不会影响本次翻译或缓存。
 
-| 翻译尺度 | 设置项 |
-| --- | --- |
-| 全文直译 | `floating-translation.prompts.fullText` |
-| 代码块保护 | `floating-translation.prompts.codeBlocks` |
+| 翻译尺度               | 设置项                                            |
+| ---------------------- | ------------------------------------------------- |
+| 全文直译               | `floating-translation.prompts.fullText`           |
+| 代码块保护             | `floating-translation.prompts.codeBlocks`         |
 | 占位符保护（平台回传） | `floating-translation.prompts.remotePlaceholders` |
-| 占位符保护（本地隔离） | `floating-translation.prompts.localPlaceholders` |
+| 占位符保护（本地隔离） | `floating-translation.prompts.localPlaceholders`  |
 
 当前尺度的提示词去除首尾空白后非空时，其内容会作为完整的 system 消息，完全替换当前翻译尺度的内置提示词；留空或只包含空白时，扩展使用对应的内置提示词。完整替换也会移除扩展内置的语言方向、仅返回译文、提示词注入防护和格式保护要求，因此自定义提示词必须自行包含仍然需要的约束。
 

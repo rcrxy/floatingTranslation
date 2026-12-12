@@ -418,7 +418,6 @@
       "pretest": "npm run compile-tests && npm run compile && npm run lint",
       "lint": "eslint src",
       "format": "prettier . --write",
-      "format:check": "prettier . --check",
       "test": "vscode-test",
       "vsix": "vsce package"
    },

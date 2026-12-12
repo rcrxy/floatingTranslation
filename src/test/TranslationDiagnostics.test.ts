@@ -134,7 +134,10 @@ suite("Translation diagnostics", () => {
          assert.doesNotMatch(describeFailure(error), /private-input/);
          return true;
       });
-      assert.match(describeFailure(serviceFailure("baidu", undefined, { error_code: "54001", error_msg: "Invalid Sign" })), /Authentication/);
+      assert.match(
+         describeFailure(serviceFailure("baidu", undefined, { error_code: "54001", error_msg: "Invalid Sign" })),
+         /Authentication/,
+      );
       assert.match(describeFailure(serviceFailure("baidu", undefined, { error_code: "54003" })), /54003.*rejected/);
       assert.match(describeFailure(serviceFailure("aliyun", undefined, { code: 10005 })), /10005.*language pair/);
       const message = describeFailure(

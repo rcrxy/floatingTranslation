@@ -31,21 +31,21 @@ The status bar shows “Translating…” while a request is in progress, then r
 
 The following settings are available in VS Code:
 
-| Setting                                              | Description                                                                                                     |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `floating-translation.triggerModifier`               | Modifier for natural Hovers on Windows. Options are `ctrl`, `alt`, `shift`, and `meta`. The default is `shift`. |
-| `floating-translation.enableModifierDoubleTap`       | Enable double-tap translation while a Hover is visible (default `true`). Hold-to-translate and `Ctrl+Alt+T` are unaffected. |
-| `floating-translation.sourceLanguage`                | The source language code of the text to translate.                                                              |
-| `floating-translation.targetLanguage`                | The target language code for translations. When empty, the current VS Code display language is used.            |
-| `floating-translation.translationTool`               | The translation service currently in use: `aliyun`, `baidu`, `openaiCompatible`, or `ollama`.                             |
-| `floating-translation.translationMode`               | Controls which content is sent to the translation service and how protected content is handled.                 |
-| `floating-translation.credentialStorage`             | The credential storage method: plain-text settings (`settings`) or encrypted storage (`secretStorage`).         |
-| `floating-translation.maxCacheCount`                 | The maximum number of translation cache entries stored for the current workspace. Must be at least `1`.         |
-| `floating-translation.generalPlatformCredentials`    | General translation platform request limits and credential settings.                                            |
-| `floating-translation.modelParameters.*` | Sampling and thinking settings shared by Ollama and OpenAI-compatible services. |
-| `floating-translation.prompts.*` | Mode-specific system prompts shared by Ollama and OpenAI-compatible services. |
-| `floating-translation.ollamaConfiguration.*` | Ollama base URL, model, startup warmup and keep-alive. |
-| `floating-translation.openAiCompatibleConfiguration.*` | OpenAI-compatible endpoint, API key and model. |
+| Setting                                                | Description                                                                                                                 |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `floating-translation.triggerModifier`                 | Modifier for natural Hovers on Windows. Options are `ctrl`, `alt`, `shift`, and `meta`. The default is `shift`.             |
+| `floating-translation.enableModifierDoubleTap`         | Enable double-tap translation while a Hover is visible (default `true`). Hold-to-translate and `Ctrl+Alt+T` are unaffected. |
+| `floating-translation.sourceLanguage`                  | The source language code of the text to translate.                                                                          |
+| `floating-translation.targetLanguage`                  | The target language code for translations. When empty, the current VS Code display language is used.                        |
+| `floating-translation.translationTool`                 | The translation service currently in use: `aliyun`, `baidu`, `openaiCompatible`, or `ollama`.                               |
+| `floating-translation.translationMode`                 | Controls which content is sent to the translation service and how protected content is handled.                             |
+| `floating-translation.credentialStorage`               | The credential storage method: plain-text settings (`settings`) or encrypted storage (`secretStorage`).                     |
+| `floating-translation.maxCacheCount`                   | The maximum number of translation cache entries stored for the current workspace. Must be at least `1`.                     |
+| `floating-translation.generalPlatformCredentials`      | General translation platform request limits and credential settings.                                                        |
+| `floating-translation.modelParameters.*`               | Sampling and thinking settings shared by Ollama and OpenAI-compatible services.                                             |
+| `floating-translation.prompts.*`                       | Mode-specific system prompts shared by Ollama and OpenAI-compatible services.                                               |
+| `floating-translation.ollamaConfiguration.*`           | Ollama base URL, model, startup warmup and keep-alive.                                                                      |
+| `floating-translation.openAiCompatibleConfiguration.*` | OpenAI-compatible endpoint, API key and model.                                                                              |
 
 ### `floating-translation.translationMode`
 
@@ -68,11 +68,11 @@ The following settings are available in VS Code:
 
 ### OpenAI-compatible settings
 
-| Field                      | Description                                                                                                               |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `floating-translation.openAiCompatibleConfiguration.endpoint` | The complete HTTP or HTTPS Chat Completions URL. The extension does not append a request path automatically.              |
-| `floating-translation.openAiCompatibleConfiguration.apiKey`   | The API key for the OpenAI-compatible service. Read when credential storage is `settings`.                                |
-| `floating-translation.openAiCompatibleConfiguration.model`    | The model identifier used by the target service. It must match the service's model list.                                  |
+| Field                                                         | Description                                                                                                  |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `floating-translation.openAiCompatibleConfiguration.endpoint` | The complete HTTP or HTTPS Chat Completions URL. The extension does not append a request path automatically. |
+| `floating-translation.openAiCompatibleConfiguration.apiKey`   | The API key for the OpenAI-compatible service. Read when credential storage is `settings`.                   |
+| `floating-translation.openAiCompatibleConfiguration.model`    | The model identifier used by the target service. It must match the service's model list.                     |
 
 When `credentialStorage` is `settings`, the extension reads credentials from `generalPlatformCredentials` or `openAiCompatibleConfiguration.apiKey`, depending on the service. When `credentialStorage` is `secretStorage`, first select a translation service and then run `Floating Translation: Configure Credentials` from the Command Palette to write credentials for that service to `SecretStorage`. `QPS` is always read from `generalPlatformCredentials`. The OpenAI-compatible endpoint and model identifier are always read from `openAiCompatibleConfiguration`.
 
@@ -86,12 +86,12 @@ Credentials in ordinary user settings are stored as plain text and must not be c
 
 The following four settings use the prefix `floating-translation.modelParameters.`. Ollama and OpenAI-compatible services share these preferences while retaining separate endpoints and model names. Remote services receive the shared custom prompt too. Keep sensitive information out of it.
 
-| Setting suffix | Default | Ollama request field | OpenAI-compatible request field |
-| --- | --- | --- | --- |
-| `temperature` | `null` | `options.temperature` | `temperature` |
-| `topK` | `null` | `options.top_k` | `top_k` |
-| `topP` | `null` | `options.top_p` | `top_p` |
-| `think` | `"off"` | `think` | `reasoning_effort`, `think`, `thinking.type`, `extra_body.enable_thinking` |
+| Setting suffix | Default | Ollama request field  | OpenAI-compatible request field                                            |
+| -------------- | ------- | --------------------- | -------------------------------------------------------------------------- |
+| `temperature`  | `null`  | `options.temperature` | `temperature`                                                              |
+| `topK`         | `null`  | `options.top_k`       | `top_k`                                                                    |
+| `topP`         | `null`  | `options.top_p`       | `top_p`                                                                    |
+| `think`        | `"off"` | `think`               | `reasoning_effort`, `think`, `thinking.type`, `extra_body.enable_thinking` |
 
 Blank sampling values are omitted. Explicit zeros are sent. Both services share the selected thinking mode. The selection affects translation cache keys and is excluded from warmup, renewal, and unload requests.
 
@@ -106,12 +106,12 @@ The extension only writes these parameters to requests. Endpoints or models may 
 
 Start Ollama, install a model, set `floating-translation.translationTool` to `ollama`, and enter the model name. The extension does not download models, send an API key, or read or migrate OpenAI-compatible settings for Ollama.
 
-| Setting | Default | Description |
-| --- | --- | --- |
-| `floating-translation.ollamaConfiguration.endpoint` | `http://localhost:11434` | HTTP(S) base URL. The extension appends the API paths. |
-| `floating-translation.ollamaConfiguration.model` | `""` | Required installed model name, optionally including a tag. |
-| `floating-translation.ollamaConfiguration.warmupOnStartup` | `false` | Preload asynchronously on activation. Enabling this takes effect on the next activation. |
-| `floating-translation.ollamaConfiguration.keepAlive` | `false` | Renew after warmup or the first successful translation. Cache hits trigger neither loading nor renewal. |
+| Setting                                                    | Default                  | Description                                                                                             |
+| ---------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `floating-translation.ollamaConfiguration.endpoint`        | `http://localhost:11434` | HTTP(S) base URL. The extension appends the API paths.                                                  |
+| `floating-translation.ollamaConfiguration.model`           | `""`                     | Required installed model name, optionally including a tag.                                              |
+| `floating-translation.ollamaConfiguration.warmupOnStartup` | `false`                  | Preload asynchronously on activation. Enabling this takes effect on the next activation.                |
+| `floating-translation.ollamaConfiguration.keepAlive`       | `false`                  | Renew after warmup or the first successful translation. Cache hits trigger neither loading nor renewal. |
 
 The [native Chat API](https://docs.ollama.com/api/chat) processes one segment at a time. Each request contains only the system prompt and that segment, with `stream: false` and, by default, `think: false`. Some models cannot fully disable thinking. Warmup and renewal use [empty requests](https://docs.ollama.com/faq) to `/api/generate` without generating text. Translations wait for warmup and can proceed if it fails. Each load or translation times out after 120 seconds.
 
@@ -147,12 +147,12 @@ OpenAI-compatible requests use non-streaming responses. Each request has a 30-se
 
 Ollama and OpenAI-compatible services share these four multiline settings. Only the active mode’s prompt is used for translation and caching. Editing a different prompt leaves the current task and cache unaffected.
 
-| Translation mode | Setting |
-| --- | --- |
-| Translate full text | `floating-translation.prompts.fullText` |
-| Protect code blocks | `floating-translation.prompts.codeBlocks` |
+| Translation mode                          | Setting                                           |
+| ----------------------------------------- | ------------------------------------------------- |
+| Translate full text                       | `floating-translation.prompts.fullText`           |
+| Protect code blocks                       | `floating-translation.prompts.codeBlocks`         |
 | Protect placeholders (service round-trip) | `floating-translation.prompts.remotePlaceholders` |
-| Protect placeholders (local isolation) | `floating-translation.prompts.localPlaceholders` |
+| Protect placeholders (local isolation)    | `floating-translation.prompts.localPlaceholders`  |
 
 When the prompt for the active mode is non-empty after trimming leading and trailing whitespace, its content becomes the complete system message and fully replaces the built-in prompt for the current translation scope. When it is empty or contains only whitespace, the extension uses the corresponding built-in prompt. A complete replacement also removes the extension's built-in language direction, translation-only output, prompt-injection resistance, and formatting-protection requirements, so the custom prompt must include any constraints that are still required.
 
