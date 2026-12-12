@@ -1,4 +1,4 @@
-import type { TranslationMode } from "./TranslationConfiguration";
+import type { ModelParameters, TranslationMode } from "./TranslationConfiguration";
 
 /** 所有翻译适配器共用的语言与并发配置。 */
 export interface TranslationProviderOptions {
@@ -26,5 +26,6 @@ export interface OpenAiCompatibleTranslationOptions extends TranslationProviderO
    readonly model: string;
    readonly translationMode: TranslationMode;
    readonly customPrompt: string;
+   readonly parameters?: ModelParameters;
    readonly requestTimeoutMilliseconds?: number;
 }

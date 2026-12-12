@@ -1,6 +1,6 @@
 {
    "name": "floating-translation",
-   "displayName": "%extension.displayName%",
+   "displayName": "Floating Translation",
    "description": "%extension.description%",
    "version": "0.0.8",
    "publisher": "zeco",
@@ -95,7 +95,7 @@
       ],
       "configuration": [
          {
-            "title": "%configuration.title%",
+            "title": "Floating Translation",
             "properties": {
                "floating-translation.triggerModifier": {
                   "type": "string",
@@ -231,40 +231,90 @@
                   "scope": "application",
                   "markdownDescription": "%configuration.generalPlatformCredentials.description%",
                   "order": 6
-               },
-               "floating-translation.openAiCompatibleConfiguration": {
-                  "type": "object",
-                  "default": {
-                     "openAiCompatibleEndpoint": "",
-                     "openAiCompatibleApiKey": "",
-                     "openAiCompatibleModel": "",
-                     "customPrompt": ""
-                  },
-                  "properties": {
-                     "openAiCompatibleEndpoint": {
-                        "type": "string"
-                     },
-                     "openAiCompatibleApiKey": {
-                        "type": "string"
-                     },
-                     "openAiCompatibleModel": {
-                        "type": "string"
-                     },
-                     "customPrompt": {
-                        "type": "string"
-                     }
-                  },
-                  "additionalProperties": false,
+               }
+            }
+         },
+         {
+            "id": "floating-translation.modelParameters",
+            "title": "%configuration.modelParameters.title%",
+            "order": 7,
+            "properties": {
+               "floating-translation.modelParameters.customPrompt": {
+                  "type": "string",
+                  "default": "",
                   "scope": "application",
-                  "markdownDescription": "%configuration.openAiCompatibleConfiguration.description%",
-                  "order": 6
+                  "markdownDescription": "%configuration.modelParameters.customPrompt.description%",
+                  "order": 1
+               },
+               "floating-translation.modelParameters.temperature": {
+                  "type": [
+                     "number",
+                     "null"
+                  ],
+                  "default": null,
+                  "minimum": 0,
+                  "scope": "application",
+                  "markdownDescription": "%configuration.modelParameters.temperature.description%",
+                  "order": 2
+               },
+               "floating-translation.modelParameters.topK": {
+                  "type": [
+                     "integer",
+                     "null"
+                  ],
+                  "default": null,
+                  "minimum": 0,
+                  "scope": "application",
+                  "markdownDescription": "%configuration.modelParameters.topK.description%",
+                  "order": 3
+               },
+               "floating-translation.modelParameters.topP": {
+                  "type": [
+                     "number",
+                     "null"
+                  ],
+                  "default": null,
+                  "minimum": 0,
+                  "maximum": 1,
+                  "scope": "application",
+                  "markdownDescription": "%configuration.modelParameters.topP.description%",
+                  "order": 4
+               },
+               "floating-translation.modelParameters.think": {
+                  "type": "string",
+                  "default": "off",
+                  "scope": "application",
+                  "markdownDescription": "%configuration.modelParameters.think.description%",
+                  "order": 5,
+                  "enum": [
+                     "off",
+                     "on",
+                     "minimal",
+                     "low",
+                     "medium",
+                     "high",
+                     "xhigh",
+                     "max",
+                     "default"
+                  ],
+                  "enumItemLabels": [
+                     "%configuration.modelParameters.think.off%",
+                     "%configuration.modelParameters.think.on%",
+                     "%configuration.modelParameters.think.minimal%",
+                     "%configuration.modelParameters.think.low%",
+                     "%configuration.modelParameters.think.medium%",
+                     "%configuration.modelParameters.think.high%",
+                     "%configuration.modelParameters.think.xhigh%",
+                     "%configuration.modelParameters.think.max%",
+                     "%configuration.modelParameters.think.default%"
+                  ]
                }
             }
          },
          {
             "id": "floating-translation.ollamaConfiguration",
             "title": "%configuration.ollamaConfiguration.title%",
-            "order": 7,
+            "order": 8,
             "properties": {
                "floating-translation.ollamaConfiguration.endpoint": {
                   "type": "string",
@@ -280,26 +330,47 @@
                   "scope": "application",
                   "order": 2
                },
-               "floating-translation.ollamaConfiguration.customPrompt": {
-                  "type": "string",
-                  "default": "",
-                  "description": "%configuration.ollamaConfiguration.customPrompt.description%",
-                  "scope": "application",
-                  "order": 3
-               },
                "floating-translation.ollamaConfiguration.warmupOnStartup": {
                   "type": "boolean",
                   "default": false,
                   "description": "%configuration.ollamaConfiguration.warmupOnStartup.description%",
                   "scope": "application",
-                  "order": 4
+                  "order": 3
                },
                "floating-translation.ollamaConfiguration.keepAlive": {
                   "type": "boolean",
                   "default": false,
                   "description": "%configuration.ollamaConfiguration.keepAlive.description%",
                   "scope": "application",
-                  "order": 5
+                  "order": 4
+               }
+            }
+         },
+         {
+            "id": "floating-translation.openAiCompatibleConfiguration",
+            "title": "%configuration.openAiCompatibleConfiguration.title%",
+            "order": 9,
+            "properties": {
+               "floating-translation.openAiCompatibleConfiguration.endpoint": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "markdownDescription": "%configuration.openAiCompatibleConfiguration.endpoint.description%",
+                  "order": 1
+               },
+               "floating-translation.openAiCompatibleConfiguration.apiKey": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "markdownDescription": "%configuration.openAiCompatibleConfiguration.apiKey.description%",
+                  "order": 2
+               },
+               "floating-translation.openAiCompatibleConfiguration.model": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "markdownDescription": "%configuration.openAiCompatibleConfiguration.model.description%",
+                  "order": 3
                }
             }
          }

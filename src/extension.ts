@@ -240,13 +240,14 @@ export function activate(context: vscode.ExtensionContext): void {
       }
 
       // 单独修改生命周期选项时，保留当前翻译及 Hover；其他平台无需响应 Ollama 设置。
-      const ollamaChanged =
+      const service = configTool.getSelect("translationTool");
+      const usesModel = service === "ollama" || service === "openaiCompatible";
+      if (
          previous?.endpoint !== ollamaConfig?.endpoint ||
          previous?.model !== ollamaConfig?.model ||
-         previous?.customPrompt !== ollamaConfig?.customPrompt;
-      if (
-         ollamaChanged ||
-         !affects("ollamaConfiguration") ||
+         (usesModel && affects("modelParameters")) ||
+         (service === "openaiCompatible" && affects("openAiCompatibleConfiguration")) ||
+         (!usesModel && affects("generalPlatformCredentials")) ||
          [
             "translationTool",
             "translationMode",
@@ -255,8 +256,6 @@ export function activate(context: vscode.ExtensionContext): void {
             "triggerModifier",
             "maxCacheCount",
             "credentialStorage",
-            "generalPlatformCredentials",
-            "openAiCompatibleConfiguration",
          ].some(affects)
       ) {
          invalidateHover();

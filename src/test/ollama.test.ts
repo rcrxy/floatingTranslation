@@ -6,10 +6,10 @@ import { createTranslationCacheKey } from "../Utils/TranslationCache";
 import { AggregationTranslation } from "../AggregationTranslation";
 import type { ConfigTool } from "../Utils/ConfigTool";
 
+const customPrompt = "Only translate.";
 const config = {
    endpoint: "http://localhost:11434/proxy/",
    model: "example",
-   customPrompt: "Only translate.",
    warmupOnStartup: false,
    keepAlive: true,
 };
@@ -41,7 +41,7 @@ function fixture() {
          return setTimeout(run, ms).unref();
       },
    );
-   const provider = new OllamaTranslation(manager, config.customPrompt);
+   const provider = new OllamaTranslation(manager, customPrompt);
    return { calls, errors, timers, server, manager, provider };
 }
 
@@ -63,7 +63,7 @@ suite("Ollama", () => {
             think: false,
             keep_alive: "10m",
             messages: [
-               { role: "system", content: config.customPrompt },
+               { role: "system", content: customPrompt },
                { role: "user", content: text },
             ],
          });
@@ -189,13 +189,14 @@ suite("Ollama", () => {
          translationMode: "codeBlocks",
          sourceLanguage: "en",
          targetLanguage: "zh",
-         ollama: config,
+         ...config,
+         customPrompt,
       } as const;
       const key = createTranslationCacheKey(base);
       const toggled = { ...config, keepAlive: false, warmupOnStartup: true };
-      assert.equal(key, createTranslationCacheKey({ ...base, ollama: toggled }));
+      assert.equal(key, createTranslationCacheKey({ ...base, ...toggled }));
       for (const field of ["endpoint", "model", "customPrompt"]) {
-         assert.notEqual(key, createTranslationCacheKey({ ...base, ollama: { ...config, [field]: "different" } }));
+         assert.notEqual(key, createTranslationCacheKey({ ...base, [field]: "different" }));
       }
       assert.notEqual(key, createTranslationCacheKey({ ...base, translationTool: "openaiCompatible" }));
    });
@@ -271,6 +272,30 @@ suite("Ollama", () => {
       assert.equal(calls.length, 2);
    });
 
+   test("仅翻译携带设置的采样参数，预热与释放不携带模型参数", async () => {
+      const { manager, calls } = fixture();
+      manager.configure({ ...config, warmupOnStartup: true }, true);
+      await new OllamaTranslation(manager, "prompt", { sampling: { top_p: 0 }, think: "off" }).invoke(["one"]);
+      await manager.shutdown();
+      assert.deepEqual(calls[2].body?.options, { top_p: 0 });
+      for (const call of calls.filter((item) => item.url.endsWith("/generate"))) {
+         assert.ok(!("think" in call.body!));
+         assert.ok(!("options" in call.body!));
+      }
+   });
+
+   test("思考强度直接发送，服务端默认模式省略 think", async () => {
+      const { manager, calls } = fixture();
+      manager.configure(config);
+      for (const think of ["minimal", "low", "medium", "high", "xhigh", "max", "default"] as const) {
+         await new OllamaTranslation(manager, "prompt", { sampling: {}, think }).invoke(["text"]);
+         const body = calls.at(-1)!.body!;
+         if (think === "default") assert.ok(!("think" in body));
+         else assert.equal(body.think, think);
+      }
+      await manager.shutdown();
+   });
+
    test("聚合层使用独立配置并保留代码块", async () => {
       const { manager, calls } = fixture();
       manager.configure(config);
@@ -280,12 +305,23 @@ suite("Ollama", () => {
          sourceLanguage: "en",
          targetLanguage: "zh",
       };
-      const tool = { getSelect: (key: string) => settings[key], getOllamaConfiguration: () => config } as unknown as ConfigTool;
+      const tool = {
+         getSelect: (key: string) => settings[key],
+         getOllamaConfiguration: () => config,
+         getModelConfiguration: () => ({
+            customPrompt,
+            parameters: { sampling: { temperature: 0, top_k: 0, top_p: 0.8 }, think: "on" },
+         }),
+      } as unknown as ConfigTool;
       const sourceText = "Text\n\n```ts\nconst x = 1;\n```";
       const result = await AggregationTranslation([{ sourceText, value: [] }], tool, manager).promise;
       assert.match(result, /译文/);
       assert.match(result, /const x = 1;/);
       assert.doesNotMatch(JSON.stringify(calls), /const x/);
+      assert.equal(calls[1].body?.think, true);
+      assert.deepEqual((calls[1].body?.messages as unknown[])[0], { role: "system", content: customPrompt });
+      assert.deepEqual(calls[1].body?.options, { temperature: 0, top_k: 0, top_p: 0.8 });
+      assert.ok(!("temperature" in calls[1].body!));
       await manager.shutdown();
    });
 });

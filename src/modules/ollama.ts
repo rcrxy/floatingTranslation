@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import type { TranslationProvider } from "../@types/TranslationProvider";
-import type { OllamaConfiguration } from "../@types/TranslationConfiguration";
+import type { ModelParameters, OllamaConfiguration } from "../@types/TranslationConfiguration";
 import type { OllamaLifecycle } from "./OllamaLifecycle";
 import { getConcurrentRequestCount, mapWithConcurrency } from "../Utils/ConcurrentRequestExecutor";
 
@@ -55,13 +55,24 @@ export class OllamaApi {
       await this.request("generate", signal, { keep_alive: 0 });
    }
 
-   public async chat(prompt: string, text: string, signal: AbortSignal, keepAlive: boolean): Promise<string> {
+   public async chat(
+      prompt: string,
+      text: string,
+      signal: AbortSignal,
+      keepAlive: boolean,
+      parameters?: ModelParameters,
+   ): Promise<string> {
+      const mode = parameters?.think ?? "off";
       const result = await this.request("chat", signal, {
          messages: [
             { role: "system", content: prompt },
             { role: "user", content: text },
          ],
-         think: false,
+         think: mode === "default" ? undefined : mode === "off" ? false : mode === "on" ? true : mode,
+         options:
+            parameters && Object.values(parameters.sampling).some((value) => value !== undefined)
+               ? parameters.sampling
+               : undefined,
          keep_alive: keepAlive ? "10m" : undefined,
       });
       const content = result.message?.content;
@@ -113,6 +124,7 @@ export class OllamaTranslation implements TranslationProvider {
    public constructor(
       private readonly lifecycle: OllamaLifecycle,
       private readonly prompt: string,
+      private readonly parameters?: ModelParameters,
    ) {}
 
    public getConcurrentRequestCount(count: number): number {
@@ -129,7 +141,7 @@ export class OllamaTranslation implements TranslationProvider {
          1,
          async (text, signal) => {
             if (!text.trim()) throw new Error(vscode.l10n.t("Text submitted to Ollama cannot be empty"));
-            return this.lifecycle.translate(this.prompt, text.trim(), signal);
+            return this.lifecycle.translate(this.prompt, text.trim(), signal, this.parameters);
          },
          { signal: this.cancellation.signal },
       );

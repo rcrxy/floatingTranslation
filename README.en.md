@@ -42,8 +42,9 @@ The following settings are available in VS Code:
 | `floating-translation.credentialStorage`             | The credential storage method: plain-text settings (`settings`) or encrypted storage (`secretStorage`).         |
 | `floating-translation.maxCacheCount`                 | The maximum number of translation cache entries stored for the current workspace. Must be at least `1`.         |
 | `floating-translation.generalPlatformCredentials`    | General translation platform request limits and credential settings.                                            |
-| `floating-translation.ollamaConfiguration.*` | Ollama base URL, model, system prompt, startup warmup, and keep-alive. |
-| `floating-translation.openAiCompatibleConfiguration` | Endpoint, API key, model, and additional translation preferences for an OpenAI-compatible service.              |
+| `floating-translation.modelParameters.*` | System prompt, sampling and thinking settings shared by Ollama and OpenAI-compatible services. |
+| `floating-translation.ollamaConfiguration.*` | Ollama base URL, model, startup warmup and keep-alive. |
+| `floating-translation.openAiCompatibleConfiguration.*` | OpenAI-compatible endpoint, API key and model. |
 
 ### `floating-translation.translationMode`
 
@@ -64,22 +65,42 @@ The following settings are available in VS Code:
 | `baiduAppId`            | The Baidu Translate App ID. Read when credential storage is `settings`.                                   |
 | `baiduAppKey`           | The Baidu Translate secret key. Read when credential storage is `settings`.                               |
 
-### `floating-translation.openAiCompatibleConfiguration`
+### OpenAI-compatible settings
 
 | Field                      | Description                                                                                                               |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `openAiCompatibleEndpoint` | The complete HTTP or HTTPS Chat Completions URL. The extension does not append a request path automatically.              |
-| `openAiCompatibleApiKey`   | The API key for the OpenAI-compatible service. Read when credential storage is `settings`.                                |
-| `openAiCompatibleModel`    | The model identifier used by the target service. It must match the service's model list.                                  |
-| `customPrompt`             | A complete custom system prompt. When non-empty, it fully replaces the built-in prompt for the current translation scope. |
+| `floating-translation.openAiCompatibleConfiguration.endpoint` | The complete HTTP or HTTPS Chat Completions URL. The extension does not append a request path automatically.              |
+| `floating-translation.openAiCompatibleConfiguration.apiKey`   | The API key for the OpenAI-compatible service. Read when credential storage is `settings`.                                |
+| `floating-translation.openAiCompatibleConfiguration.model`    | The model identifier used by the target service. It must match the service's model list.                                  |
 
-When `credentialStorage` is `settings`, the extension reads credentials from the two combined configuration objects. When `credentialStorage` is `secretStorage`, first select a translation service and then run `Floating Translation: Configure Credentials` from the Command Palette to write credentials for that service to `SecretStorage`. `QPS` is always read from `generalPlatformCredentials`. The OpenAI-compatible endpoint, model identifier, and custom prompt are always read from `openAiCompatibleConfiguration`.
+When `credentialStorage` is `settings`, the extension reads credentials from `generalPlatformCredentials` or `openAiCompatibleConfiguration.apiKey`, depending on the service. When `credentialStorage` is `secretStorage`, first select a translation service and then run `Floating Translation: Configure Credentials` from the Command Palette to write credentials for that service to `SecretStorage`. `QPS` is always read from `generalPlatformCredentials`. The OpenAI-compatible endpoint and model identifier are always read from `openAiCompatibleConfiguration`.
 
 Changing the credential storage method only changes where credentials are read from; it does not migrate or delete existing values. Run `Floating Translation: Clear Credentials` to clear encrypted credentials for the current service or all services. This command does not modify any values in ordinary user settings.
 
 The translation cache is stored in VS Code `workspaceState`. It follows the current workspace, is not written to the project directory, and is not shared across workspaces. The extension does not additionally encrypt cached content. The cache stores only the final assembled translations and never stores credentials. Run `Floating Translation: Clear Workspace Cache` to clear all translation cache entries for the current workspace.
 
 Credentials in ordinary user settings are stored as plain text and must not be committed to version control. When a remote translation service is used, the text to translate is sent to the selected service and may incur charges. Review the service terms, log retention policy, and compliance requirements for your data.
+
+### Shared AI model settings
+
+The following five settings use the prefix `floating-translation.modelParameters.`. Ollama and OpenAI-compatible services share these preferences while retaining separate endpoints and model names. Remote services receive the shared custom prompt too. Keep sensitive information out of it.
+
+| Setting suffix | Default | Ollama request field | OpenAI-compatible request field |
+| --- | --- | --- | --- |
+| `customPrompt` | `""` | Replaces the entire system prompt | Replaces the entire system prompt |
+| `temperature` | `null` | `options.temperature` | `temperature` |
+| `topK` | `null` | `options.top_k` | `top_k` |
+| `topP` | `null` | `options.top_p` | `top_p` |
+| `think` | `"off"` | `think` | `reasoning_effort`, `think`, `thinking.type`, `extra_body.enable_thinking` |
+
+Blank sampling values are omitted. Explicit zeros are sent. Both services share the selected thinking mode. The selection affects translation cache keys and is excluded from warmup, renewal, and unload requests.
+
+- `off` (the initial setting) requests no thinking. Ollama receives `think: false`. OpenAI-compatible requests also send `reasoning_effort: "none"` and `extra_body.thinking_budget: 0`.
+- `on` requests thinking without specifying effort.
+- The selected effort level (`minimal`, `low`, `medium`, `high`, `xhigh`, or `max`) is sent unchanged through Ollama's `think` or the OpenAI-compatible `reasoning_effort`.
+- `default` omits all thinking parameters and leaves the choice to the server.
+
+The extension only writes these parameters to requests. Endpoints or models may ignore, override, or reject them, particularly vendor extensions such as `top_k` and thinking switches. The extension does not probe for support or retry without parameters.
 
 ### Ollama settings
 
@@ -89,11 +110,10 @@ Start Ollama, install a model, set `floating-translation.translationTool` to `ol
 | --- | --- | --- |
 | `floating-translation.ollamaConfiguration.endpoint` | `http://localhost:11434` | HTTP(S) base URL. The extension appends the API paths. |
 | `floating-translation.ollamaConfiguration.model` | `""` | Required installed model name, optionally including a tag. |
-| `floating-translation.ollamaConfiguration.customPrompt` | `""` | A nonempty trimmed value replaces the entire system prompt without variable substitution. |
 | `floating-translation.ollamaConfiguration.warmupOnStartup` | `false` | Preload asynchronously on activation. Enabling this takes effect on the next activation. |
 | `floating-translation.ollamaConfiguration.keepAlive` | `false` | Renew after warmup or the first successful translation. Cache hits trigger neither loading nor renewal. |
 
-The [native Chat API](https://docs.ollama.com/api/chat) processes one segment at a time. Each request contains only the system prompt and that segment, with `stream: false` and `think: false`. Some models cannot fully disable thinking. Warmup and renewal use [empty requests](https://docs.ollama.com/faq) to `/api/generate` without generating text. Translations wait for warmup and can proceed if it fails. Each load or translation times out after 120 seconds.
+The [native Chat API](https://docs.ollama.com/api/chat) processes one segment at a time. Each request contains only the system prompt and that segment, with `stream: false` and, by default, `think: false`. Some models cannot fully disable thinking. Warmup and renewal use [empty requests](https://docs.ollama.com/faq) to `/api/generate` without generating text. Translations wait for warmup and can proceed if it fails. Each load or translation times out after 120 seconds.
 
 With keep-alive enabled, loads, translations, and renewals request `keep_alive: "10m"`. Each success resets the two-minute renewal timer. Disabling keep-alive stops renewal, lets the current interval expire, and restores server defaults for future translations. Resident models consume RAM or VRAM.
 
@@ -107,7 +127,7 @@ The extension identifies the current task by document version, Hover location, c
 
 Turning off automatic mode cancels an unfinished automatic request. A request initiated or reused by a manual action can finish, and existing cache entries remain available.
 
-Completed translations are written to the workspace cache. If a forced refresh fails, the deleted translation stays out of the cache. Cache keys include the original Hover content digest, translation service, translation mode, source language, target language, and the endpoint, model, and custom prompt. Ollama uses its own settings and excludes both lifecycle switches. Credentials, credential storage method, QPS, and document version are not included.
+Completed translations are written to the workspace cache. If a forced refresh fails, the deleted translation stays out of the cache. Cache keys include the original Hover content digest, translation service, translation mode, source language, target language, and, for AI services, the active endpoint, model and five shared settings. Both Ollama lifecycle switches are excluded. Credentials, credential storage method, QPS, and document version are not included.
 
 The cache uses a least recently used policy and retains at most `floating-translation.maxCacheCount` entries. Reducing the capacity immediately removes older entries. Running `Floating Translation: Clear Workspace Cache` clears both the persistent cache and the current process's most recent translation state.
 
@@ -115,7 +135,7 @@ For content split into multiple segments, the extension stops scheduling segment
 
 ### OpenAI-compatible services
 
-`openAiCompatibleEndpoint` must be a complete HTTP or HTTPS Chat Completions URL. The extension does not append a request path automatically. Both `openAiCompatibleApiKey` and `openAiCompatibleModel` must be non-empty.
+`endpoint` must be a complete HTTP or HTTPS Chat Completions URL. The extension does not append a request path automatically. The model and the API key from the selected credential store must both be non-empty.
 
 When `customPrompt` is non-empty after trimming leading and trailing whitespace, its content becomes the complete system message and fully replaces the built-in prompt for the current translation scope. When it is empty or contains only whitespace, the extension uses the corresponding built-in prompt. A complete replacement also removes the extension's built-in language direction, translation-only output, prompt-injection resistance, and formatting-protection requirements, so the custom prompt must include any constraints that are still required.
 
@@ -165,11 +185,6 @@ Translate only natural-language prose. Preserve the complete Markdown structure,
 ```
 
 OpenAI-compatible requests use non-streaming responses. Each request has a 30-second timeout, and split text segments are processed with at most three concurrent requests. OpenAI-compatible services do not use `generalPlatformCredentials.QPS`. When a task is superseded or any segment fails, the extension stops scheduling later segments and attempts to abort requests in progress.
-
-> [!IMPORTANT]
-> **The extension supplies several compatibility parameters intended to disable thinking or reasoning modes in OpenAI-compatible requests.**
->
-> Parameter names, structures, and support vary between models, inference frameworks, and API providers. A provider may ignore, override, or reject unsupported parameters, so these settings cannot be guaranteed to reach every model or provider. Refer to the target service's API documentation and actual responses for authoritative behavior.
 
 > [!IMPORTANT]
 > **When using a local model, the first translation may need to wait for the model to start.**

@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import type { OllamaConfiguration } from "../@types/TranslationConfiguration";
+import type { ModelParameters, OllamaConfiguration } from "../@types/TranslationConfiguration";
 import { OllamaApi } from "./ollama";
 
 type State = "unloaded" | "loading" | "loaded" | "keepingAlive" | "releasing" | "failed";
@@ -97,7 +97,7 @@ export class OllamaLifecycle {
       }
    }
 
-   public async translate(prompt: string, text: string, signal: AbortSignal): Promise<string> {
+   public async translate(prompt: string, text: string, signal: AbortSignal, parameters?: ModelParameters): Promise<string> {
       const session = this.current;
       if (!session) throw this.configurationError ?? new Error(vscode.l10n.t("The translation request was terminated"));
       const combined = AbortSignal.any([signal, session.lifetime.signal]);
@@ -108,7 +108,7 @@ export class OllamaLifecycle {
             await this.inspect(session, combined);
             combined.throwIfAborted();
             const keepAlive = session.keepAlive;
-            const result = await session.api.chat(prompt, text, combined, keepAlive);
+            const result = await session.api.chat(prompt, text, combined, keepAlive, parameters);
             this.loaded(session, keepAlive);
             return result;
          } catch (error) {

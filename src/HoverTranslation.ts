@@ -367,20 +367,26 @@ export function registerHoverTranslation(
 
    function getCacheKey(contentKey: string, translationMode: TranslationMode): string {
       const translationTool = configTool.getSelect("translationTool");
-      return createTranslationCacheKey({
+      const context = {
          contentKey,
          translationTool,
          translationMode,
          sourceLanguage: configTool.getSelect("sourceLanguage") || "auto",
          targetLanguage: configTool.getSelect("targetLanguage") || vscode.env.language,
-         ...(translationTool === "ollama"
-            ? { ollama: configTool.getOllamaConfiguration() }
-            : {
-                 openAiCompatibleEndpoint: configTool.getSelect("openAiCompatibleEndpoint"),
-                 openAiCompatibleModel: configTool.getSelect("openAiCompatibleModel"),
-                 customPrompt: configTool.getSelect("customPrompt"),
-              }),
-      });
+      };
+      if (translationTool === "ollama") {
+         const { endpoint, model } = configTool.getOllamaConfiguration();
+         return createTranslationCacheKey({ ...context, endpoint, model, ...configTool.getModelConfiguration() });
+      }
+      if (translationTool === "openaiCompatible") {
+         return createTranslationCacheKey({
+            ...context,
+            endpoint: configTool.getSelect("openAiCompatibleEndpoint"),
+            model: configTool.getSelect("openAiCompatibleModel"),
+            ...configTool.getModelConfiguration(),
+         });
+      }
+      return createTranslationCacheKey(context);
    }
 }
 

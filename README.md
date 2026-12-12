@@ -42,8 +42,9 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 | `floating-translation.credentialStorage`             | 凭据存储方式，可选明文设置 `settings` 或加密存储 `secretStorage`。                     |
 | `floating-translation.maxCacheCount`                 | 当前工作区最多保存的翻译缓存条目数，必须大于或等于 `1`。                               |
 | `floating-translation.generalPlatformCredentials`    | 一般翻译开发平台请求上限与凭据配置。                                                   |
-| `floating-translation.ollamaConfiguration.*` | Ollama 基础地址、模型、系统提示词、启动预加载和持续保活。 |
-| `floating-translation.openAiCompatibleConfiguration` | OpenAI 兼容服务的请求地址、API Key、模型和附加翻译偏好配置。                           |
+| `floating-translation.modelParameters.*` | Ollama 与 OpenAI 兼容服务共用的系统提示词、采样参数和思考模式。 |
+| `floating-translation.ollamaConfiguration.*` | Ollama 基础地址、模型、启动预加载和持续保活。 |
+| `floating-translation.openAiCompatibleConfiguration.*` | OpenAI 兼容服务的完整请求地址、API Key 和模型。 |
 
 ### `floating-translation.translationMode`
 
@@ -66,22 +67,42 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 | `baiduAppId`            | 百度翻译 App ID；凭据存储方式为 `settings` 时读取。         |
 | `baiduAppKey`           | 百度翻译密钥；凭据存储方式为 `settings` 时读取。            |
 
-### `floating-translation.openAiCompatibleConfiguration`
+### OpenAI 兼容服务设置
 
 | 字段                       | 说明                                                                       |
 | -------------------------- | -------------------------------------------------------------------------- |
-| `openAiCompatibleEndpoint` | 完整的 HTTP 或 HTTPS Chat Completions 请求地址；扩展不会自动拼接请求路径。 |
-| `openAiCompatibleApiKey`   | OpenAI 兼容服务的 API Key；凭据存储方式为 `settings` 时读取。              |
-| `openAiCompatibleModel`    | 目标服务使用的模型标识符，必须与目标服务的模型列表一致。                   |
-| `customPrompt`             | 完整的自定义系统提示词；非空时会完全替换当前翻译尺度的内置提示词。         |
+| `floating-translation.openAiCompatibleConfiguration.endpoint` | 完整的 HTTP 或 HTTPS Chat Completions 请求地址；扩展不会自动拼接请求路径。 |
+| `floating-translation.openAiCompatibleConfiguration.apiKey`   | OpenAI 兼容服务的 API Key；凭据存储方式为 `settings` 时读取。              |
+| `floating-translation.openAiCompatibleConfiguration.model`    | 目标服务使用的模型标识符，必须与目标服务的模型列表一致。                   |
 
-当 `credentialStorage` 为 `settings` 时，扩展从两个聚合配置对象中读取凭据。当 `credentialStorage` 为 `secretStorage` 时，需要先选择翻译平台，再从命令面板执行 `Floating Translation: Configure Credentials`，将当前平台的凭据写入 `SecretStorage`。`QPS` 始终从 `generalPlatformCredentials` 读取；OpenAI 兼容服务的请求地址、模型标识符和自定义提示词始终从 `openAiCompatibleConfiguration` 读取。
+当 `credentialStorage` 为 `settings` 时，扩展从 `generalPlatformCredentials` 或 `openAiCompatibleConfiguration.apiKey` 读取相应平台的凭据。当 `credentialStorage` 为 `secretStorage` 时，需要先选择翻译平台，再从命令面板执行 `Floating Translation: Configure Credentials`，将当前平台的凭据写入 `SecretStorage`。`QPS` 始终从 `generalPlatformCredentials` 读取；OpenAI 兼容服务的请求地址和模型标识符始终从 `openAiCompatibleConfiguration` 读取。
 
 切换凭据存储方式只会改变凭据读取来源，不会迁移或清理已有内容。执行 `Floating Translation: Clear Credentials` 可以清除当前平台或全部平台的加密存储凭据，不会修改普通用户设置中的任何内容。
 
 翻译缓存保存在 VS Code 的 `workspaceState` 中，跟随当前工作区，不写入项目目录，也不会在不同工作区之间共享。扩展不会对缓存内容额外加密；缓存只保存组装完成的最终译文，不保存凭据。执行 `Floating Translation: Clear Workspace Cache` 可以清除当前工作区的全部翻译缓存。
 
 普通用户设置中的凭据以明文形式保存，不应提交到版本控制。使用远程翻译服务时，待翻译文本会发送给当前选择的服务，并可能产生费用；请根据实际数据处理要求核对服务条款、日志留存和合规要求。
+
+### AI 模型通用配置
+
+以下五项使用 `floating-translation.modelParameters.` 前缀。切换 Ollama 和 OpenAI 兼容服务时保留同一套翻译偏好，各自的地址和模型独立保存。选择远程服务时，共享的自定义提示词也会发送给该服务，请勿写入敏感信息。
+
+| 设置后缀 | 默认值 | Ollama 请求字段 | OpenAI 兼容请求字段 |
+| --- | --- | --- | --- |
+| `customPrompt` | `""` | 完整替换内置系统提示词 | 完整替换内置系统提示词 |
+| `temperature` | `null` | `options.temperature` | `temperature` |
+| `topK` | `null` | `options.top_k` | `top_k` |
+| `topP` | `null` | `options.top_p` | `top_p` |
+| `think` | `"off"` | `think` | `reasoning_effort`、`think`、`thinking.type`、`extra_body.enable_thinking` |
+
+采样参数留空时不发送，填写 `0` 会发送。两个服务共用以下思考模式，模式会影响翻译缓存，不影响预加载、续期或卸载。
+
+- `off`（默认）请求关闭思考。Ollama 发送 `think: false`，OpenAI 兼容请求同时发送 `reasoning_effort: "none"` 和 `extra_body.thinking_budget: 0`。
+- `on` 请求开启思考，不指定强度。
+- `minimal`、`low`、`medium`、`high`、`xhigh`、`max` 指定强度。选中的值原样写入 Ollama 的 `think` 或 OpenAI 兼容服务的 `reasoning_effort`。
+- `default` 不发送任何思考参数，由服务端决定。
+
+扩展只负责将设置写入请求。特别是 `top_k` 和思考模式属于兼容服务的扩展字段，接口或模型可能忽略、覆盖或拒绝它们。扩展不会探测支持情况或移除参数重试。
 
 ### Ollama 设置
 
@@ -91,11 +112,10 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 | --- | --- | --- |
 | `floating-translation.ollamaConfiguration.endpoint` | `http://localhost:11434` | HTTP(S) 基础地址，扩展自动追加 API 路径。 |
 | `floating-translation.ollamaConfiguration.model` | `""` | 必填，使用已安装的模型名称，可带标签。 |
-| `floating-translation.ollamaConfiguration.customPrompt` | `""` | 去除首尾空白后，非空内容完整替换内置系统提示词，不展开变量。 |
 | `floating-translation.ollamaConfiguration.warmupOnStartup` | `false` | 扩展激活时异步预加载。运行中开启该选项在下次激活时生效。 |
 | `floating-translation.ollamaConfiguration.keepAlive` | `false` | 预加载成功或首次实际翻译成功后持续续期。缓存命中不会触发加载或续期。 |
 
-扩展使用 [原生 Chat API](https://docs.ollama.com/api/chat) 串行翻译片段，每次只发送系统提示词和当前片段，设置 `stream: false` 和 `think: false`。能否彻底关闭思考取决于模型。预加载和续期使用 [空请求](https://docs.ollama.com/faq) 调用 `/api/generate`，不生成文本。预加载期间翻译排队等待，预加载失败仍可翻译。单次加载或翻译超时为 120 秒。
+扩展使用 [原生 Chat API](https://docs.ollama.com/api/chat) 串行翻译片段，每次只发送系统提示词和当前片段，设置 `stream: false`，默认发送 `think: false`。能否彻底关闭思考取决于模型。预加载和续期使用 [空请求](https://docs.ollama.com/faq) 调用 `/api/generate`，不生成文本。预加载期间翻译排队等待，预加载失败仍可翻译。单次加载或翻译超时为 120 秒。
 
 开启保活后，加载、翻译和续期请求使用 `keep_alive: "10m"`，成功后重新计时，空闲 2 分钟后续期。关闭后停止续期，已发出的保活按原期限到期，后续翻译使用服务端默认空闲策略。模型常驻会占用内存或显存。
 
@@ -109,7 +129,7 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 
 关闭自动模式会取消尚未完成的自动任务。手动触发或已被手动触发复用的任务可以继续，已有缓存仍可使用。
 
-成功翻译的最终组装文本会写入工作区持久缓存。强制刷新失败时，已删除的旧译文不会恢复。缓存键包含原始 Hover 内容摘要、翻译平台、翻译模式、源语言、目标语言，以及服务地址、模型和自定义提示词。Ollama 使用独立配置计算缓存键，两个生命周期选项不参与计算。凭据、凭据存储方式、QPS 和文档版本不进入缓存键。
+成功翻译的最终组装文本会写入工作区持久缓存。强制刷新失败时，已删除的旧译文不会恢复。缓存键包含原始 Hover 内容摘要、翻译平台、翻译模式、源语言、目标语言，以及当前 AI 服务的地址、模型和五项通用配置。两个 Ollama 生命周期选项不参与计算。凭据、凭据存储方式、QPS 和文档版本不进入缓存键。
 
 缓存使用最近最少使用策略，最多保留 `floating-translation.maxCacheCount` 条目。设置容量变小时会立即裁剪旧条目；执行 `Floating Translation: Clear Workspace Cache` 会清空持久缓存和当前进程中的最近译文状态。
 
@@ -117,7 +137,7 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 
 ### OpenAI 兼容服务
 
-`openAiCompatibleEndpoint` 必须填写完整的 HTTP 或 HTTPS Chat Completions 请求地址，扩展不会自动拼接请求路径。`openAiCompatibleApiKey` 和 `openAiCompatibleModel` 均不能为空。
+`endpoint` 必须填写完整的 HTTP 或 HTTPS Chat Completions 请求地址，扩展不会自动拼接请求路径。模型标识符和当前存储方式下的 API Key 均不能为空。
 
 `customPrompt` 去除首尾空白后非空时，其内容会作为完整的 system 消息，完全替换当前翻译尺度的内置提示词；留空或只包含空白时，扩展使用对应的内置提示词。完整替换也会移除扩展内置的语言方向、仅返回译文、提示词注入防护和格式保护要求，因此自定义提示词必须自行包含仍然需要的约束。
 
@@ -167,11 +187,6 @@ Translate only natural-language prose. Preserve the complete Markdown structure,
 ```
 
 OpenAI 兼容请求使用非流式响应，单次请求超时为 30 秒，并以最多 3 个并发请求处理拆分后的文本片段。OpenAI 兼容服务不使用 `generalPlatformCredentials.QPS`；任务被替换或任一片段失败时，会停止调度后续片段并尝试中止在途请求。
-
-> [!IMPORTANT]
-> **扩展会在 OpenAI 兼容请求中同时提供多种关闭思考模式或推理模式的兼容参数。**
->
-> 不同模型、推理框架和 API 接入方对这些参数的名称、结构及支持程度并不统一。接入方可能忽略、覆盖或拒绝不支持的参数，因此无法保证关闭思考模式的配置能够触达所有模型和接入方。实际行为应以目标服务的接口文档和响应结果为准。
 
 > [!IMPORTANT]
 > **使用本地模型时，首次翻译可能需要等待模型启动。**

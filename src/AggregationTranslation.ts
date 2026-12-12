@@ -50,14 +50,15 @@ export function AggregationTranslation(
       // Ollama 无需读取其他服务的配置和 SecretStorage。
       if (configTool.getSelect("translationTool") === "ollama") {
          const config = configTool.getOllamaConfiguration();
+         const { customPrompt, parameters } = configTool.getModelConfiguration();
          const mode = normalizeTranslationMode(configTool.getSelect("translationMode"));
          const prompt = buildTranslationPrompt(
             mode,
             configTool.getSelect("sourceLanguage") || "auto",
             configTool.getSelect("targetLanguage") || vscode.env.language,
-            config.customPrompt,
+            customPrompt,
          );
-         provider = new OllamaTranslation(ollama, prompt);
+         provider = new OllamaTranslation(ollama, prompt, parameters);
          return translateContents(
             contents,
             createTranslationInvoker(provider, normalizeBase(config.endpoint), config.model),
@@ -108,7 +109,7 @@ export function AggregationTranslation(
                sourceLanguage,
                targetLanguage,
                translationMode: configuration.translationMode,
-               customPrompt: configuration.customPrompt,
+               ...configTool.getModelConfiguration(),
             });
             provider = openAiCompatible;
 

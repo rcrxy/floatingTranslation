@@ -36,7 +36,6 @@ suite("AggregationTranslation", () => {
          openAiCompatibleModel: "",
          sourceLanguage: "en",
          targetLanguage: "zh",
-         customPrompt: "",
       });
 
       await assert.rejects(task.promise, /The translation request was terminated/);

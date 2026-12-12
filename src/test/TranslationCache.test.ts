@@ -10,15 +10,31 @@ suite("TranslationCache", () => {
          translationMode: "localPlaceholders",
          sourceLanguage: "en",
          targetLanguage: "zh-cn",
-         openAiCompatibleEndpoint: "",
-         openAiCompatibleModel: "",
-         customPrompt: "",
       } as const;
       const key = createTranslationCacheKey(context);
 
       assert.match(key, /^[0-9a-f]{64}$/);
       assert.notEqual(key, createTranslationCacheKey({ ...context, targetLanguage: "ja" }));
       assert.doesNotMatch(key, /content-key/);
+   });
+
+   test("两类模型服务的缓存键区分各个采样参数和思考模式", () => {
+      for (const translationTool of ["ollama", "openaiCompatible"]) {
+         const context = {
+            translationTool,
+            contentKey: "text",
+            translationMode: "fullText",
+            sourceLanguage: "en",
+            targetLanguage: "zh",
+         } as const;
+         const key = createTranslationCacheKey({ ...context, parameters: { sampling: {}, think: "off" } });
+         for (const sampling of [{ temperature: 0 }, { top_k: 0 }, { top_p: 0 }]) {
+            assert.notEqual(key, createTranslationCacheKey({ ...context, parameters: { sampling, think: "off" } }));
+         }
+         const modes = ["off", "on", "minimal", "low", "medium", "high", "xhigh", "max", "default"] as const;
+         const keys = modes.map((think) => createTranslationCacheKey({ ...context, parameters: { sampling: {}, think } }));
+         assert.equal(new Set(keys).size, modes.length);
+      }
    });
 
    test("跨缓存实例恢复工作区状态并按最近使用顺序淘汰", async () => {

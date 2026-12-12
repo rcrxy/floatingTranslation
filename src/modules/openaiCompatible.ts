@@ -28,6 +28,7 @@ export class OpenAiCompatibleTranslation implements TranslationProvider {
    private readonly endpoint: string;
    private readonly apiKey: string;
    private readonly model: string;
+   private readonly parameters: OpenAiCompatibleTranslationOptions["parameters"];
    private readonly systemPrompt: string;
    private readonly requestTimeoutMilliseconds: number;
    private readonly concurrency: number;
@@ -39,6 +40,7 @@ export class OpenAiCompatibleTranslation implements TranslationProvider {
       this.endpoint = normalizeEndpoint(options.endpoint);
       this.apiKey = options.apiKey.trim();
       this.model = options.model.trim();
+      this.parameters = options.parameters;
       this.systemPrompt = buildTranslationPrompt(
          options.translationMode,
          options.sourceLanguage,
@@ -85,6 +87,8 @@ export class OpenAiCompatibleTranslation implements TranslationProvider {
          throw new Error(vscode.l10n.t("Text submitted to the OpenAI-compatible service cannot be empty"));
       }
 
+      const mode = this.parameters?.think ?? "off";
+      const think = mode !== "off";
       let response: Response;
 
       try {
@@ -101,16 +105,19 @@ export class OpenAiCompatibleTranslation implements TranslationProvider {
                   { role: "user", content: sourceText },
                ],
 
-               stream: false, // 关闭流式输出
-               //#region 关闭思考模式 close thinking
-               thinking: { type: "disable" }, // deepseek
-               think: false, // ollama
-               extra_body: {
-                  enable_thinking: false, // other
-                  thinking_budget: 0,
-               },
-               reasoning_effort: "none", // other
-               //#endregion
+               stream: false,
+               ...this.parameters?.sampling,
+               ...(mode === "default"
+                  ? {}
+                  : {
+                       think,
+                       thinking: { type: think ? "enabled" : "disabled" },
+                       extra_body: {
+                          enable_thinking: think,
+                          thinking_budget: think ? undefined : 0,
+                       },
+                       reasoning_effort: mode === "off" ? "none" : mode === "on" ? undefined : mode,
+                    }),
             }),
             signal: AbortSignal.any([signal, AbortSignal.timeout(this.requestTimeoutMilliseconds)]),
          });
