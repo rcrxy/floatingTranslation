@@ -144,9 +144,9 @@ export class ConfigTool {
    }
 
    /** 两个 AI 服务共用翻译偏好，连接信息与模型生命周期单独读取。 */
-   public getModelConfiguration(): { customPrompt: string; parameters: ModelParameters } {
+   public getModelConfiguration(mode: TranslationMode): { customPrompt: string; parameters: ModelParameters } {
       const settings = vscode.workspace.getConfiguration("floating-translation.modelParameters");
-      const prompt = settings.get<unknown>("customPrompt");
+      const prompt = vscode.workspace.getConfiguration("floating-translation.prompts").get<unknown>(mode);
       const number = (key: string) => {
          const value = settings.get<unknown>(key);
          return typeof value === "number" && Number.isFinite(value) ? value : undefined;

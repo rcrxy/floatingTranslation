@@ -239,13 +239,6 @@
             "title": "%configuration.modelParameters.title%",
             "order": 7,
             "properties": {
-               "floating-translation.modelParameters.customPrompt": {
-                  "type": "string",
-                  "default": "",
-                  "scope": "application",
-                  "markdownDescription": "%configuration.modelParameters.customPrompt.description%",
-                  "order": 1
-               },
                "floating-translation.modelParameters.temperature": {
                   "type": [
                      "number",
@@ -255,7 +248,7 @@
                   "minimum": 0,
                   "scope": "application",
                   "markdownDescription": "%configuration.modelParameters.temperature.description%",
-                  "order": 2
+                  "order": 1
                },
                "floating-translation.modelParameters.topK": {
                   "type": [
@@ -266,7 +259,7 @@
                   "minimum": 0,
                   "scope": "application",
                   "markdownDescription": "%configuration.modelParameters.topK.description%",
-                  "order": 3
+                  "order": 2
                },
                "floating-translation.modelParameters.topP": {
                   "type": [
@@ -278,14 +271,14 @@
                   "maximum": 1,
                   "scope": "application",
                   "markdownDescription": "%configuration.modelParameters.topP.description%",
-                  "order": 4
+                  "order": 3
                },
                "floating-translation.modelParameters.think": {
                   "type": "string",
                   "default": "off",
                   "scope": "application",
                   "markdownDescription": "%configuration.modelParameters.think.description%",
-                  "order": 5,
+                  "order": 4,
                   "enum": [
                      "off",
                      "on",
@@ -312,9 +305,48 @@
             }
          },
          {
+            "id": "floating-translation.prompts",
+            "title": "%configuration.prompts.title%",
+            "order": 8,
+            "properties": {
+               "floating-translation.prompts.fullText": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "editPresentation": "multilineText",
+                  "markdownDescription": "%configuration.prompts.fullText.description%",
+                  "order": 1
+               },
+               "floating-translation.prompts.codeBlocks": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "editPresentation": "multilineText",
+                  "markdownDescription": "%configuration.prompts.codeBlocks.description%",
+                  "order": 2
+               },
+               "floating-translation.prompts.remotePlaceholders": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "editPresentation": "multilineText",
+                  "markdownDescription": "%configuration.prompts.remotePlaceholders.description%",
+                  "order": 3
+               },
+               "floating-translation.prompts.localPlaceholders": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "editPresentation": "multilineText",
+                  "markdownDescription": "%configuration.prompts.localPlaceholders.description%",
+                  "order": 4
+               }
+            }
+         },
+         {
             "id": "floating-translation.ollamaConfiguration",
             "title": "%configuration.ollamaConfiguration.title%",
-            "order": 8,
+            "order": 9,
             "properties": {
                "floating-translation.ollamaConfiguration.endpoint": {
                   "type": "string",
@@ -349,7 +381,7 @@
          {
             "id": "floating-translation.openAiCompatibleConfiguration",
             "title": "%configuration.openAiCompatibleConfiguration.title%",
-            "order": 9,
+            "order": 10,
             "properties": {
                "floating-translation.openAiCompatibleConfiguration.endpoint": {
                   "type": "string",

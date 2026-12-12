@@ -402,14 +402,19 @@ export function registerHoverTranslation(
       };
       if (translationTool === "ollama") {
          const { endpoint, model } = configTool.getOllamaConfiguration();
-         return createTranslationCacheKey({ ...context, endpoint, model, ...configTool.getModelConfiguration() });
+         return createTranslationCacheKey({
+            ...context,
+            endpoint,
+            model,
+            ...configTool.getModelConfiguration(translationMode),
+         });
       }
       if (translationTool === "openaiCompatible") {
          return createTranslationCacheKey({
             ...context,
             endpoint: configTool.getSelect("openAiCompatibleEndpoint"),
             model: configTool.getSelect("openAiCompatibleModel"),
-            ...configTool.getModelConfiguration(),
+            ...configTool.getModelConfiguration(translationMode),
          });
       }
       return createTranslationCacheKey(context);

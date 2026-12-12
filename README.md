@@ -42,7 +42,8 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 | `floating-translation.credentialStorage`             | 凭据存储方式，可选明文设置 `settings` 或加密存储 `secretStorage`。                     |
 | `floating-translation.maxCacheCount`                 | 当前工作区最多保存的翻译缓存条目数，必须大于或等于 `1`。                               |
 | `floating-translation.generalPlatformCredentials`    | 一般翻译开发平台请求上限与凭据配置。                                                   |
-| `floating-translation.modelParameters.*` | Ollama 与 OpenAI 兼容服务共用的系统提示词、采样参数和思考模式。 |
+| `floating-translation.modelParameters.*` | Ollama 与 OpenAI 兼容服务共用的采样参数和思考模式。 |
+| `floating-translation.prompts.*` | 按翻译尺度分别配置的系统提示词，Ollama 和 OpenAI 兼容服务共用。 |
 | `floating-translation.ollamaConfiguration.*` | Ollama 基础地址、模型、启动预加载和持续保活。 |
 | `floating-translation.openAiCompatibleConfiguration.*` | OpenAI 兼容服务的完整请求地址、API Key 和模型。 |
 
@@ -85,11 +86,10 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 
 ### AI 模型通用配置
 
-以下五项使用 `floating-translation.modelParameters.` 前缀。切换 Ollama 和 OpenAI 兼容服务时保留同一套翻译偏好，各自的地址和模型独立保存。选择远程服务时，共享的自定义提示词也会发送给该服务，请勿写入敏感信息。
+以下四项使用 `floating-translation.modelParameters.` 前缀。切换 Ollama 和 OpenAI 兼容服务时保留同一套翻译偏好，各自的地址和模型独立保存。选择远程服务时，共享的自定义提示词也会发送给该服务，请勿写入敏感信息。
 
 | 设置后缀 | 默认值 | Ollama 请求字段 | OpenAI 兼容请求字段 |
 | --- | --- | --- | --- |
-| `customPrompt` | `""` | 完整替换内置系统提示词 | 完整替换内置系统提示词 |
 | `temperature` | `null` | `options.temperature` | `temperature` |
 | `topK` | `null` | `options.top_k` | `top_k` |
 | `topP` | `null` | `options.top_p` | `top_p` |
@@ -133,7 +133,7 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 
 关闭自动模式会取消尚未完成的自动任务。手动触发或已被手动触发复用的任务可以继续，已有缓存仍可使用。
 
-成功翻译的最终组装文本会写入工作区持久缓存。强制刷新失败时，已删除的旧译文不会恢复。缓存键包含原始 Hover 内容摘要、翻译平台、翻译模式、源语言、目标语言，以及当前 AI 服务的地址、模型和五项通用配置。两个 Ollama 生命周期选项不参与计算。凭据、凭据存储方式、QPS 和文档版本不进入缓存键。
+成功翻译的最终组装文本会写入工作区持久缓存。强制刷新失败时，已删除的旧译文不会恢复。缓存键包含原始 Hover 内容摘要、翻译平台、翻译模式、源语言、目标语言，以及当前 AI 服务的地址、模型、当前翻译尺度的提示词、采样参数和思考模式。两个 Ollama 生命周期选项不参与计算。凭据、凭据存储方式、QPS 和文档版本不进入缓存键。
 
 缓存使用最近最少使用策略，最多保留 `floating-translation.maxCacheCount` 条目。设置容量变小时会立即裁剪旧条目；执行 `Floating Translation: Clear Workspace Cache` 会清空持久缓存和当前进程中的最近译文状态。
 
@@ -143,7 +143,20 @@ FloatingTranslation 翻译 VS Code 原生悬浮窗口（Hover）中的语言服�
 
 `endpoint` 必须填写完整的 HTTP 或 HTTPS Chat Completions 请求地址，扩展不会自动拼接请求路径。模型标识符和当前存储方式下的 API Key 均不能为空。
 
-`customPrompt` 去除首尾空白后非空时，其内容会作为完整的 system 消息，完全替换当前翻译尺度的内置提示词；留空或只包含空白时，扩展使用对应的内置提示词。完整替换也会移除扩展内置的语言方向、仅返回译文、提示词注入防护和格式保护要求，因此自定义提示词必须自行包含仍然需要的约束。
+OpenAI 兼容请求使用非流式响应，单次请求超时为 30 秒，并以最多 3 个并发请求处理拆分后的文本片段。OpenAI 兼容服务不使用 `generalPlatformCredentials.QPS`；任务被替换或任一片段失败时，会停止调度后续片段并尝试中止在途请求。
+
+### AI 翻译提示词
+
+Ollama 和 OpenAI 兼容服务共用以下四项多行设置。每次只读取当前翻译尺度对应的提示词，修改其他尺度不会影响本次翻译或缓存。
+
+| 翻译尺度 | 设置项 |
+| --- | --- |
+| 全文直译 | `floating-translation.prompts.fullText` |
+| 代码块保护 | `floating-translation.prompts.codeBlocks` |
+| 占位符保护（平台回传） | `floating-translation.prompts.remotePlaceholders` |
+| 占位符保护（本地隔离） | `floating-translation.prompts.localPlaceholders` |
+
+当前尺度的提示词去除首尾空白后非空时，其内容会作为完整的 system 消息，完全替换当前翻译尺度的内置提示词；留空或只包含空白时，扩展使用对应的内置提示词。完整替换也会移除扩展内置的语言方向、仅返回译文、提示词注入防护和格式保护要求，因此自定义提示词必须自行包含仍然需要的约束。
 
 #### 提示词语法
 
@@ -189,8 +202,6 @@ Preserve all remaining Markdown structure, inline code, links, URLs, HTML, and i
 The input is a complete Hover Markdown document and can include prose, code, links, HTML, and formatting.
 Translate only natural-language prose. Preserve the complete Markdown structure, code, identifiers, URLs, HTML, whitespace, and ordering.
 ```
-
-OpenAI 兼容请求使用非流式响应，单次请求超时为 30 秒，并以最多 3 个并发请求处理拆分后的文本片段。OpenAI 兼容服务不使用 `generalPlatformCredentials.QPS`；任务被替换或任一片段失败时，会停止调度后续片段并尝试中止在途请求。
 
 > [!IMPORTANT]
 > **使用本地模型时，首次翻译可能需要等待模型启动。**

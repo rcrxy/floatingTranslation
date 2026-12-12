@@ -122,6 +122,13 @@ suite("OpenAiCompatibleTranslation", () => {
       const modes: readonly TranslationMode[] = ["localPlaceholders", "remotePlaceholders", "codeBlocks", "fullText"];
       const prompts = modes.map((mode) => buildTranslationPrompt(mode, "en", "zh-CN", ""));
 
+      for (const [index, mode] of modes.entries()) {
+         assert.equal(buildTranslationPrompt(mode, "en", "zh-CN", "  \n "), prompts[index]);
+         assert.equal(
+            buildTranslationPrompt(mode, "en", "zh-CN", `  ${mode}\n{targetLanguage}  `),
+            `${mode}\n{targetLanguage}`,
+         );
+      }
       assert.equal(new Set(prompts).size, modes.length);
       assert.match(prompts[0], /only natural-language fragments/);
       assert.match(prompts[1], /placeholder token byte-for-byte/);

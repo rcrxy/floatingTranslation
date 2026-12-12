@@ -42,7 +42,8 @@ The following settings are available in VS Code:
 | `floating-translation.credentialStorage`             | The credential storage method: plain-text settings (`settings`) or encrypted storage (`secretStorage`).         |
 | `floating-translation.maxCacheCount`                 | The maximum number of translation cache entries stored for the current workspace. Must be at least `1`.         |
 | `floating-translation.generalPlatformCredentials`    | General translation platform request limits and credential settings.                                            |
-| `floating-translation.modelParameters.*` | System prompt, sampling and thinking settings shared by Ollama and OpenAI-compatible services. |
+| `floating-translation.modelParameters.*` | Sampling and thinking settings shared by Ollama and OpenAI-compatible services. |
+| `floating-translation.prompts.*` | Mode-specific system prompts shared by Ollama and OpenAI-compatible services. |
 | `floating-translation.ollamaConfiguration.*` | Ollama base URL, model, startup warmup and keep-alive. |
 | `floating-translation.openAiCompatibleConfiguration.*` | OpenAI-compatible endpoint, API key and model. |
 
@@ -83,11 +84,10 @@ Credentials in ordinary user settings are stored as plain text and must not be c
 
 ### Shared AI model settings
 
-The following five settings use the prefix `floating-translation.modelParameters.`. Ollama and OpenAI-compatible services share these preferences while retaining separate endpoints and model names. Remote services receive the shared custom prompt too. Keep sensitive information out of it.
+The following four settings use the prefix `floating-translation.modelParameters.`. Ollama and OpenAI-compatible services share these preferences while retaining separate endpoints and model names. Remote services receive the shared custom prompt too. Keep sensitive information out of it.
 
 | Setting suffix | Default | Ollama request field | OpenAI-compatible request field |
 | --- | --- | --- | --- |
-| `customPrompt` | `""` | Replaces the entire system prompt | Replaces the entire system prompt |
 | `temperature` | `null` | `options.temperature` | `temperature` |
 | `topK` | `null` | `options.top_k` | `top_k` |
 | `topP` | `null` | `options.top_p` | `top_p` |
@@ -131,7 +131,7 @@ The extension identifies the current task by document version, Hover location, c
 
 Turning off automatic mode cancels an unfinished automatic request. A request initiated or reused by a manual action can finish, and existing cache entries remain available.
 
-Completed translations are written to the workspace cache. If a forced refresh fails, the deleted translation stays out of the cache. Cache keys include the original Hover content digest, translation service, translation mode, source language, target language, and, for AI services, the active endpoint, model and five shared settings. Both Ollama lifecycle switches are excluded. Credentials, credential storage method, QPS, and document version are not included.
+Completed translations are written to the workspace cache. If a forced refresh fails, the deleted translation stays out of the cache. Cache keys include the original Hover content digest, translation service, translation mode, source language, target language, and, for AI services, the active endpoint, model, active prompt, sampling parameters and thinking mode. Both Ollama lifecycle switches are excluded. Credentials, credential storage method, QPS, and document version are not included.
 
 The cache uses a least recently used policy and retains at most `floating-translation.maxCacheCount` entries. Reducing the capacity immediately removes older entries. Running `Floating Translation: Clear Workspace Cache` clears both the persistent cache and the current process's most recent translation state.
 
@@ -141,7 +141,20 @@ For content split into multiple segments, the extension stops scheduling segment
 
 `endpoint` must be a complete HTTP or HTTPS Chat Completions URL. The extension does not append a request path automatically. The model and the API key from the selected credential store must both be non-empty.
 
-When `customPrompt` is non-empty after trimming leading and trailing whitespace, its content becomes the complete system message and fully replaces the built-in prompt for the current translation scope. When it is empty or contains only whitespace, the extension uses the corresponding built-in prompt. A complete replacement also removes the extension's built-in language direction, translation-only output, prompt-injection resistance, and formatting-protection requirements, so the custom prompt must include any constraints that are still required.
+OpenAI-compatible requests use non-streaming responses. Each request has a 30-second timeout, and split text segments are processed with at most three concurrent requests. OpenAI-compatible services do not use `generalPlatformCredentials.QPS`. When a task is superseded or any segment fails, the extension stops scheduling later segments and attempts to abort requests in progress.
+
+### AI translation prompts
+
+Ollama and OpenAI-compatible services share these four multiline settings. Only the active mode’s prompt is used for translation and caching. Editing a different prompt leaves the current task and cache unaffected.
+
+| Translation mode | Setting |
+| --- | --- |
+| Translate full text | `floating-translation.prompts.fullText` |
+| Protect code blocks | `floating-translation.prompts.codeBlocks` |
+| Protect placeholders (service round-trip) | `floating-translation.prompts.remotePlaceholders` |
+| Protect placeholders (local isolation) | `floating-translation.prompts.localPlaceholders` |
+
+When the prompt for the active mode is non-empty after trimming leading and trailing whitespace, its content becomes the complete system message and fully replaces the built-in prompt for the current translation scope. When it is empty or contains only whitespace, the extension uses the corresponding built-in prompt. A complete replacement also removes the extension's built-in language direction, translation-only output, prompt-injection resistance, and formatting-protection requirements, so the custom prompt must include any constraints that are still required.
 
 #### Prompt syntax
 
@@ -187,8 +200,6 @@ Scope-specific section for "Translate full text":
 The input is a complete Hover Markdown document and can include prose, code, links, HTML, and formatting.
 Translate only natural-language prose. Preserve the complete Markdown structure, code, identifiers, URLs, HTML, whitespace, and ordering.
 ```
-
-OpenAI-compatible requests use non-streaming responses. Each request has a 30-second timeout, and split text segments are processed with at most three concurrent requests. OpenAI-compatible services do not use `generalPlatformCredentials.QPS`. When a task is superseded or any segment fails, the extension stops scheduling later segments and attempts to abort requests in progress.
 
 > [!IMPORTANT]
 > **When using a local model, the first translation may need to wait for the model to start.**

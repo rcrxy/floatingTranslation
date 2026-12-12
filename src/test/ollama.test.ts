@@ -382,8 +382,8 @@ suite("Ollama", () => {
       const tool = {
          getSelect: (key: string) => settings[key],
          getOllamaConfiguration: () => config,
-         getModelConfiguration: () => ({
-            customPrompt,
+         getModelConfiguration: (mode: string) => ({
+            customPrompt: mode === "codeBlocks" ? customPrompt : "Unexpected mode",
             parameters: { sampling: { temperature: 0, top_k: 0, top_p: 0.8 }, think: "on" },
          }),
       } as unknown as ConfigTool;

@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { ConfigTool } from "./Utils/ConfigTool";
+import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
 import { output, outputChannelName } from "./Utils/output";
 import { TranslationCache } from "./Utils/TranslationCache";
 import { createModifierReader, loadWindowsKeyState } from "./Utils/ModifierState";
@@ -245,7 +245,9 @@ export function activate(context: vscode.ExtensionContext): void {
       if (
          previous?.endpoint !== ollamaConfig?.endpoint ||
          previous?.model !== ollamaConfig?.model ||
-         (usesModel && affects("modelParameters")) ||
+         (usesModel &&
+            (affects("modelParameters") ||
+               affects("prompts." + normalizeTranslationMode(configTool.getSelect("translationMode"))))) ||
          (service === "openaiCompatible" && affects("openAiCompatibleConfiguration")) ||
          (!usesModel && affects("generalPlatformCredentials")) ||
          [
