@@ -5,43 +5,43 @@
     <a href="README.en.md">English</a>
 </p>
 
-FloatingTranslation is an extension for translating content in VS Code hover windows. It captures the most recent Hover, translates its natural-language content after the user explicitly runs a command, and appends the translation to the bottom of the reopened Hover.
+FloatingTranslation appends translations of language-service documentation to VS Code's native Hover. It supports manual and automatic translation.
 
 ## Features
 
-- Start translation explicitly with a keyboard shortcut without changing how ordinary mouse Hovers are triggered.
 - Support Alibaba Cloud Machine Translation, Baidu Translate, and OpenAI-compatible services.
 - Provide four translation scopes: full Hover, code block protection, service round-trip placeholders, and locally isolated placeholders.
 - Connect OpenAI-compatible services to remote endpoints or local model services, with a configurable full Chat Completions URL, model identifier, and additional translation preferences.
-- Reuse an in-progress task for the same Hover. When a translation already exists, pressing the shortcut again discards the matching cache entry and calls the translation service again.
+- Reuse an in-progress task for the same Hover. Triggering translation again after a result is available deletes the matching cache entry and requests a new translation.
 - Cache completed translations for the current workspace. When the same Hover appears naturally again, a cache hit displays the translation without requiring another command.
 - Support configurable QPS and concurrency limits for Alibaba Cloud and Baidu Translate. After a batched request fails or is superseded, remaining segments are no longer scheduled.
 - Store credentials either in ordinary VS Code user settings or in `SecretStorage`.
 
 ## Usage
 
-![FloatingTranslation usage demonstration](resources/演示.gif)
+Select a translation service in VS Code settings and configure its parameters, credentials, and languages. Then hover over a code location with documentation.
 
-1. Move the pointer to a code location that can display a Hover and wait for the original Hover to appear.
-2. Select a translation service in VS Code settings and configure its service parameters, credentials, and language codes.
-3. Press `Ctrl+Alt+T`, or run `Floating Translation: Translate Hover` from the Command Palette.
-4. The extension returns to the most recently captured Hover location, reopens the Hover, and appends the translation when it is ready.
-5. When the same Hover appears again, the extension immediately appends a matching translation cached in the current workspace.
+- **Modifier-key translation (default).** On Windows, hold `Shift` and move the pointer onto the symbol. On a cache miss, the extension starts translating and appends the result to the same Hover. You can release the key while translation is in progress.
+- **Automatic translation.** Click the translation mode in the status bar or press `Ctrl+Alt+Shift+T` to toggle it. Opening a Hover checks the cache and starts translating immediately on a miss. This mode applies for the lifetime of the current VS Code window.
+- **Keyboard shortcuts and retranslation.** While the Hover is visible, quickly press the configured modifier twice (default `Shift Shift`) or press `Ctrl+Alt+T`. Both invoke the same command and discard a matching cache entry when retranslating. Use `Ctrl+Alt+T` if the operating system intercepts the modifier.
 
-The default keyboard shortcut is `Ctrl+Alt+T`. If it conflicts with another shortcut, rebind the `floatingTranslation.trigger` command in VS Code Keyboard Shortcuts.
+An ordinary Hover shows the original documentation and any matching workspace cache entry. You can rebind `floatingTranslation.trigger` and `floatingTranslation.toggleAutoTranslation` in VS Code Keyboard Shortcuts.
+
+The status bar shows “Translating…” while a request is in progress, then returns to the current translation mode.
 
 The following settings are available in VS Code:
 
-| Setting                                              | Description                                                                                             |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `floating-translation.sourceLanguage`                | The source language code of the text to translate.                                                      |
-| `floating-translation.targetLanguage`                | The target language code for translations. When empty, the current VS Code display language is used.    |
-| `floating-translation.translationTool`               | The translation service currently in use: `aliyun`, `baidu`, or `openaiCompatible`.                     |
-| `floating-translation.translationMode`               | Controls which content is sent to the translation service and how protected content is handled.         |
-| `floating-translation.credentialStorage`             | The credential storage method: plain-text settings (`settings`) or encrypted storage (`secretStorage`). |
-| `floating-translation.maxCacheCount`                 | The maximum number of translation cache entries stored for the current workspace. Must be at least `1`. |
-| `floating-translation.generalPlatformCredentials`    | General translation platform request limits and credential settings.                                    |
-| `floating-translation.openAiCompatibleConfiguration` | Endpoint, API key, model, and additional translation preferences for an OpenAI-compatible service.      |
+| Setting                                              | Description                                                                                                     |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `floating-translation.triggerModifier`               | Modifier for natural Hovers on Windows. Options are `ctrl`, `alt`, `shift`, and `meta`. The default is `shift`. |
+| `floating-translation.sourceLanguage`                | The source language code of the text to translate.                                                              |
+| `floating-translation.targetLanguage`                | The target language code for translations. When empty, the current VS Code display language is used.            |
+| `floating-translation.translationTool`               | The translation service currently in use: `aliyun`, `baidu`, or `openaiCompatible`.                             |
+| `floating-translation.translationMode`               | Controls which content is sent to the translation service and how protected content is handled.                 |
+| `floating-translation.credentialStorage`             | The credential storage method: plain-text settings (`settings`) or encrypted storage (`secretStorage`).         |
+| `floating-translation.maxCacheCount`                 | The maximum number of translation cache entries stored for the current workspace. Must be at least `1`.         |
+| `floating-translation.generalPlatformCredentials`    | General translation platform request limits and credential settings.                                            |
+| `floating-translation.openAiCompatibleConfiguration` | Endpoint, API key, model, and additional translation preferences for an OpenAI-compatible service.              |
 
 ### `floating-translation.translationMode`
 
@@ -81,11 +81,11 @@ Credentials in ordinary user settings are stored as plain text and must not be c
 
 ### Request scheduling and result reuse
 
-The extension identifies the current task using the document version, Hover location, Hover content digest, and translation configuration revision. Pressing the shortcut repeatedly while the same request is in progress does not call the translation service again. Pressing it again after the same request has completed, or after a natural Hover has used the cache, deletes the matching cache entry and calls the translation service again.
+The extension identifies the current task by document version, Hover location, content digest, and translation configuration revision. Closing a Hover ends its provider's wait. An in-flight request may finish and populate the cache. Opening a Hover at another location, switching editors, editing the document, or changing translation configuration cancels the previous task.
 
-When the user moves to another Hover and triggers translation again, the extension terminates the old task and translates the most recently captured content. If the translation service, languages, translation scope, service configuration, or encrypted credentials change, an in-progress task is terminated and the most recent completed translation is invalidated.
+Turning off automatic mode cancels an unfinished automatic request. A request initiated or reused by a manual action can finish, and existing cache entries remain available.
 
-Successfully translated and assembled text is written to the persistent cache for the current workspace, so natural Hovers can still use it after the extension restarts. After a forced refresh succeeds, the new translation is written back to the cache. If the refresh fails, the discarded old translation is not used as a fallback. Cache keys include the original Hover content digest, translation service, translation mode, source language, target language, and the OpenAI-compatible endpoint, model, and custom prompt. Old translations are therefore not reused after these semantic conditions change. Credentials, credential storage method, QPS, and document version are not included in cache keys.
+Completed translations are written to the workspace cache. If a forced refresh fails, the deleted translation stays out of the cache. Cache keys include the original Hover content digest, translation service, translation mode, source language, target language, and the OpenAI-compatible endpoint, model, and custom prompt. Credentials, credential storage method, QPS, and document version are not included.
 
 The cache uses a least recently used policy and retains at most `floating-translation.maxCacheCount` entries. Reducing the capacity immediately removes older entries. Running `Floating Translation: Clear Workspace Cache` clears both the persistent cache and the current process's most recent translation state.
 
@@ -169,22 +169,10 @@ The extension combines content returned by all Hover Providers at the most recen
 
 ## Warnings and known limitations
 
-> [!WARNING]
-> **The core feature depends on the `editor.action.showHover` command, whose compatibility is not stable.**
->
-> The current implementation must call `editor.action.showHover` to reopen the hover window after translation is triggered with the keyboard shortcut.
-> This command does not provide a stable public contract for the Hover location, trigger source, and lifecycle required by this extension, and its behavior may change between VS Code versions.
-> The extension cannot guarantee that future VS Code versions will continue to reopen the Hover or append translated content correctly.
-
-> [!WARNING]
-> **A reopened Hover cannot simultaneously support both "close when the pointer moves" and "move the pointer into the Hover to scroll long content."**
->
-> VS Code treats a Hover reopened by a command as keyboard-triggered.
-> When `editor.hover.sticky` is `true`, the pointer can enter the Hover and scroll longer content, but moving the pointer does not close the Hover. Press `Esc` or click the editor area to close it.
->
-> When `editor.hover.sticky` is `false`, moving the pointer can close the Hover, but the pointer cannot reliably enter the Hover, so longer content may not be scrollable.
-> The stable VS Code extension API does not let this extension specify a pointer trigger source for a reopened Hover or expose editor pointer-movement events that could reliably emulate that lifecycle. The extension therefore cannot resolve this conflict internally.
-> The extension never changes the user's `editor.hover.sticky` setting automatically.
+- With the default editor settings, pressing the modifier while the pointer is already over a symbol generally does not start a new Hover. Hold the key, then move the pointer away and back. The provider reads the key once when it starts. Programmatic calls to `vscode.executeHoverProvider` enter the same provider because the public API does not expose the trigger source. [VS Code Hover controller](https://github.com/microsoft/vscode/blob/1.150.0/src/vs/editor/contrib/hover/browser/contentHoverController.ts)
+- VS Code may show its Loading indicator while it fetches the original Hover or waits for a translation. A keyboard shortcut reopens the Hover as needed using `editor.action.showHover`. VS Code treats the reopened Hover as keyboard-triggered.
+- In a Remote SSH window, install the extension in local VS Code. It runs in the local UI Extension Host while language services can run remotely. The client sends translation requests and resolves local model endpoints. The cache remains scoped to the workspace, and the client stores `SecretStorage` credentials. [VS Code remote extension guide](https://code.visualstudio.com/api/advanced-topics/remote-extensions)
+- In automatic mode, opening an uncached Hover can send text to the configured translation service. For remote services, data retention, logging, and costs depend on the service and account configuration.
 
 > [!WARNING]
 > **Not all block-level Markdown structures are preserved.**
@@ -228,20 +216,16 @@ Create a production Webpack build:
 npm run package
 ```
 
-The build output is written to `dist/`. To create an installable and distributable VSIX file, first install the official VS Code packaging tool:
+The build output is written to `dist/`. To create an installable VSIX with the project's development dependencies, run the following from the project root:
 
 ```shell
-npm install -g @vscode/vsce
-```
-
-Then run the following command from the project root:
-
-```shell
-vsce package
+npm run vsix
 ```
 
 `vsce package` automatically runs `vscode:prepublish`, which invokes `npm run package` to produce a production build and uses `.vscodeignore` to exclude files that should not be distributed.
 After packaging completes, the project root contains `floating-translation-<version>.vsix`.
+
+To include native modifier detection, install dependencies for the target Windows architecture before packaging. CI builds the universal VSIX on Windows x64 and includes its native module. The same VSIX can be installed on other desktop platforms for automatic translation and the fallback shortcut.
 
 Install the file from the menu in the upper-right corner of the VS Code Extensions view by selecting "Install from VSIX...", or run:
 

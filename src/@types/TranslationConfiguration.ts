@@ -4,6 +4,9 @@ export type CredentialStorage = "settings" | "secretStorage";
 /** 控制发送给翻译服务的内容范围及受保护内容的处理位置。 */
 export type TranslationMode = "fullText" | "codeBlocks" | "remotePlaceholders" | "localPlaceholders";
 
+/** 在自然 Hover 触发时检测的单个辅助键。 */
+export type TriggerModifier = "ctrl" | "alt" | "shift" | "meta";
+
 /** 扩展运行一次翻译所需的完整配置快照。 */
 export interface FloatingTranslationConfiguration {
    /** 当前选用的翻译服务标识。 */
