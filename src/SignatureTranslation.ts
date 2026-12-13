@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import type { TranslationTask } from "./@types/TranslationTask";
 import type { TranslationService } from "./TranslationService";
-import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
+import type { ConfigTool } from "./Utils/ConfigTool";
 import { output } from "./Utils/output";
 import { describeFailure } from "./Utils/TranslationFailure";
 import { TranslationTrace } from "./Utils/TranslationTrace";
@@ -15,7 +15,7 @@ const retryDelayMs = 5_000;
 /** 仅在自动模式下参与原生语言服务已有的触发，不添加新的触发字符。 */
 export class SignatureTranslation implements vscode.SignatureHelpProvider, vscode.Disposable {
    private registration?: vscode.Disposable;
-   private readonly pending = new Map<string, TranslationTask>();
+   private readonly pending = new Map<string, TranslationTask<string[]>>();
    private readonly retryAfter = new Map<string, number>();
    private readonly sourceReads = new Set<string>();
    private navigationEnabled = false;
@@ -217,10 +217,8 @@ export class SignatureTranslation implements vscode.SignatureHelpProvider, vscod
          const targets = parameter ? [signature, parameter] : [signature];
          const keys = new Set<string>();
          const results = new Map<Documented, string | vscode.MarkdownString>();
-         const jobs = targets.map(async (item) => {
-            const translated = await this.translate(item, keys, stale);
-            if (translated) results.set(item, translated);
-         });
+         const groups = this.config.getTranslationMode() ? targets.map((item) => [item]) : [targets];
+         const jobs = groups.map((items) => this.translate(items, keys, stale, results));
          for (const key of this.retryAfter.keys()) {
             if (!keys.has(key)) this.retryAfter.delete(key);
          }
@@ -271,15 +269,27 @@ export class SignatureTranslation implements vscode.SignatureHelpProvider, vscod
       }
    }
 
-   private async translate(item: Documented, keys: Set<string>, stale: () => boolean) {
-      const original = item.documentation;
-      const text = typeof original === "string" ? original : original?.value;
-      if (!text?.trim()) return;
-      const { contents, key } = new TranslatableContentAnalyzer([new vscode.Hover(text)]).invoke();
-      const mode = normalizeTranslationMode(this.config.getSelect("translationMode"));
-      const plan = this.translations.prepare(contents, mode);
+   private async translate(
+      items: Documented[],
+      keys: Set<string>,
+      stale: () => boolean,
+      results: Map<Documented, string | vscode.MarkdownString>,
+   ) {
+      const fields = items.flatMap((item) => {
+         const original = item.documentation;
+         const text = typeof original === "string" ? original : original?.value;
+         return original && text?.trim() ? [{ item, original, text }] : [];
+      });
+      if (!fields.length) return;
+      const mode = this.config.getTranslationMode();
+      const plan = mode
+         ? this.translations.prepare(
+              new TranslatableContentAnalyzer([new vscode.Hover(fields[0].text)]).invoke(mode).contents,
+              mode,
+           )
+         : this.translations.prepareFields(fields.map((field) => field.text));
       if (!plan) return;
-      // 这里按完整内容管理展示任务。同一正文可由不同签名各自还原。
+      const { key } = plan;
       keys.add(key);
       let translated = this.translations.cached(plan);
       if (stale()) return;
@@ -297,7 +307,10 @@ export class SignatureTranslation implements vscode.SignatureHelpProvider, vscod
                .then((result) => {
                   if (this.pending.get(key) !== task) return;
                   output.appendLine(
-                     "Signature Help: " + trace.summary(result.trim() === text.trim() ? "unchanged" : "success"),
+                     "Signature Help: " +
+                        trace.summary(
+                           result.every((value, i) => value.trim() === fields[i].text.trim()) ? "unchanged" : "success",
+                        ),
                   );
                })
                .catch((error) => {
@@ -311,10 +324,16 @@ export class SignatureTranslation implements vscode.SignatureHelpProvider, vscod
          }
          translated = await task.promise.catch(() => undefined);
       }
-      if (!translated?.trim() || translated.trim() === text.trim()) return;
-      if (typeof original === "string") return original + "\n\n" + translated;
-      const markdown = new vscode.MarkdownString(text, original?.supportThemeIcons);
-      markdown.baseUri = original?.baseUri;
-      return markdown.appendMarkdown("\n\n" + translated);
+      if (!translated || stale()) return;
+      for (const [index, { item, original, text }] of fields.entries()) {
+         const value = translated[index];
+         if (!value?.trim() || value.trim() === text.trim()) continue;
+         if (typeof original === "string") results.set(item, original + "\n\n" + value);
+         else {
+            const markdown = new vscode.MarkdownString(text, original.supportThemeIcons);
+            markdown.baseUri = original.baseUri;
+            results.set(item, markdown.appendMarkdown("\n\n" + value));
+         }
+      }
    }
 }

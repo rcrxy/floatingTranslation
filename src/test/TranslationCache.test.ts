@@ -4,26 +4,24 @@ import { TranslationService } from "../TranslationService";
 import { TranslationTrace } from "../Utils/TranslationTrace";
 import { TranslatableContentAnalyzer } from "../Utils/TranslatableContentAnalyzer";
 import type { TranslationMode } from "../@types/TranslationConfiguration";
-import { buildTranslationPrompt } from "../Utils/TranslationPrompt";
 import { createTranslationCacheKey, createTranslationCacheNamespace, TranslationCache } from "../Utils/TranslationCache";
 
 suite("TranslationCache", () => {
-   test("旧版整段译文不能冒充片段，批量读取后按最新使用顺序淘汰", async () => {
+   test("旧版片段缓存失效，整篇译文按最新使用顺序淘汰", async () => {
       const storage = new InMemoryMemento();
-      await storage.update("floatingTranslation.translationCache", { version: 1, entries: { a: "旧译文" }, order: ["a"] });
+      await storage.update("floatingTranslation.translationCache", { version: 2, entries: { a: "旧译文" }, order: ["a"] });
       const cache = new TranslationCache(storage, () => 3);
-      assert.equal(await cache.get("a"), undefined);
-      await cache.update(
-         new Map([
-            ["a", "甲"],
-            ["b", "乙"],
-            ["c", "丙"],
-         ]),
-      );
-      assert.deepEqual(cache.getMany(["a", "missing", "b", "a"]), ["甲", undefined, "乙", "甲"]);
-      await cache.set("d", "丁");
+      assert.equal(cache.get("a"), undefined);
+      await cache.set("a", ["甲"]);
+      await cache.set("b", ["乙"]);
+      await cache.set("c", ["丙"]);
+      assert.deepEqual(cache.get("a"), ["甲"]);
+      await cache.set("d", ["丁"]);
       const restored = new TranslationCache(storage, () => 3);
-      assert.deepEqual(restored.getMany(["a", "b", "c", "d"]), ["甲", "乙", undefined, "丁"]);
+      assert.deepEqual(
+         ["a", "b", "c", "d"].map((key) => restored.get(key)),
+         [["甲"], undefined, ["丙"], ["丁"]],
+      );
    });
 
    test("缓存键隔离影响译文的配置且不包含原文", () => {
@@ -43,21 +41,12 @@ suite("TranslationCache", () => {
       assert.doesNotMatch(key, /content-key/);
    });
 
-   test("AI 缓存键按最终系统提示词计算，内置提示词变化后不复用旧译文", () => {
+   test("AI 缓存键忽略传统模式，区分翻译偏好", () => {
       for (const translationTool of ["ollama", "openaiCompatible"]) {
-         for (const translationMode of ["fullText", "codeBlocks", "remotePlaceholders", "localPlaceholders"] as const) {
-            const context = {
-               translationTool,
-               translationMode,
-               sourceLanguage: "en",
-               targetLanguage: "zh",
-            };
-            const key = (customPrompt: string) => createTranslationCacheNamespace({ ...context, customPrompt });
-            const builtin = buildTranslationPrompt(translationMode, "en", "zh", "");
-            assert.equal(key(""), key(builtin));
-            assert.equal(key("  "), key(builtin));
-            assert.notEqual(key(""), key(builtin + "\nDifferent instruction."));
-         }
+         const context = { translationTool, sourceLanguage: "en", targetLanguage: "zh" };
+         const key = createTranslationCacheNamespace(context);
+         assert.equal(key, createTranslationCacheNamespace({ ...context, translationMode: "fullText", customPrompt: "  " }));
+         assert.notEqual(key, createTranslationCacheNamespace({ ...context, customPrompt: "Use short sentences." }));
       }
    });
 
@@ -85,16 +74,16 @@ suite("TranslationCache", () => {
       const memento = new InMemoryMemento();
       const cache = new TranslationCache(memento, () => 2);
 
-      assert.equal(await cache.set("first", "第一条最终译文"), true);
-      assert.equal(await cache.set("second", "第二条最终译文"), true);
-      assert.equal(await cache.get("first"), "第一条最终译文");
-      assert.equal(await cache.set("third", "第三条最终译文"), true);
+      assert.equal(await cache.set("first", ["第一条最终译文"]), true);
+      assert.equal(await cache.set("second", ["第二条最终译文"]), true);
+      assert.deepEqual(cache.get("first"), ["第一条最终译文"]);
+      assert.equal(await cache.set("third", ["第三条最终译文"]), true);
 
       const restoredCache = new TranslationCache(memento, () => 2);
 
-      assert.equal(await restoredCache.get("first"), "第一条最终译文");
-      assert.equal(await restoredCache.get("second"), undefined);
-      assert.equal(await restoredCache.get("third"), "第三条最终译文");
+      assert.deepEqual(restoredCache.get("first"), ["第一条最终译文"]);
+      assert.equal(restoredCache.get("second"), undefined);
+      assert.deepEqual(restoredCache.get("third"), ["第三条最终译文"]);
    });
 
    test("缩小容量时立即裁剪最旧条目", async () => {
@@ -102,44 +91,44 @@ suite("TranslationCache", () => {
       let maxCacheCount = 3;
       const cache = new TranslationCache(memento, () => maxCacheCount);
 
-      await cache.set("first", "第一条");
-      await cache.set("second", "第二条");
-      await cache.set("third", "第三条");
+      await cache.set("first", ["第一条"]);
+      await cache.set("second", ["第二条"]);
+      await cache.set("third", ["第三条"]);
 
       maxCacheCount = 1;
       assert.equal(await cache.trim(), true);
-      assert.equal(await cache.get("first"), undefined);
-      assert.equal(await cache.get("second"), undefined);
-      assert.equal(await cache.get("third"), "第三条");
+      assert.equal(cache.get("first"), undefined);
+      assert.equal(cache.get("second"), undefined);
+      assert.deepEqual(cache.get("third"), ["第三条"]);
    });
 
    test("删除指定缓存会保留其他条目并更新持久化状态", async () => {
       const memento = new InMemoryMemento();
       const cache = new TranslationCache(memento, () => 2);
 
-      await cache.set("refresh", "待刷新的译文");
-      await cache.set("other", "其他译文");
+      await cache.set("refresh", ["待刷新的译文"]);
+      await cache.set("other", ["其他译文"]);
 
       assert.equal(await cache.delete("refresh"), true);
-      assert.equal(await cache.get("refresh"), undefined);
-      assert.equal(await cache.get("other"), "其他译文");
+      assert.equal(cache.get("refresh"), undefined);
+      assert.deepEqual(cache.get("other"), ["其他译文"]);
 
       const restoredCache = new TranslationCache(memento, () => 2);
 
-      assert.equal(await restoredCache.get("refresh"), undefined);
-      assert.equal(await restoredCache.get("other"), "其他译文");
+      assert.equal(restoredCache.get("refresh"), undefined);
+      assert.deepEqual(restoredCache.get("other"), ["其他译文"]);
    });
 
    test("清空缓存会删除持久化状态", async () => {
       const memento = new InMemoryMemento();
       const cache = new TranslationCache(memento, () => 2);
 
-      await cache.set("key", "最终译文");
+      await cache.set("key", ["最终译文"]);
       assert.equal(await cache.clear(), true);
 
       const restoredCache = new TranslationCache(memento, () => 2);
 
-      assert.equal(await restoredCache.get("key"), undefined);
+      assert.equal(restoredCache.get("key"), undefined);
       assert.deepEqual(memento.keys(), []);
    });
 
@@ -153,15 +142,15 @@ suite("TranslationCache", () => {
          },
       );
 
-      assert.equal(await cache.set("key", "最终译文"), false);
-      assert.equal(await cache.get("key"), "最终译文");
+      assert.equal(await cache.set("key", ["最终译文"]), false);
+      assert.deepEqual(cache.get("key"), ["最终译文"]);
       assert.equal(persistenceErrors, 1);
    });
 });
 
 suite("TranslationService", () => {
    const analyze = (...texts: string[]) =>
-      new TranslatableContentAnalyzer(texts.map((text) => new vscode.Hover(text))).invoke().contents;
+      new TranslatableContentAnalyzer(texts.map((text) => new vscode.Hover(text))).invoke("remotePlaceholders").contents;
    const trace = () => new TranslationTrace("ollama");
    function setup() {
       const cache = new TranslationCache(new InMemoryMemento(), () => 300);
@@ -169,8 +158,9 @@ suite("TranslationService", () => {
       let cancelled = 0;
       const service = new TranslationService(
          cache,
-         (mode) => mode,
-         (texts) => {
+         (mode) => mode ?? "ai",
+         (plan) => {
+            const texts = plan.mode ? [...plan.traditional.texts] : [...plan.ai.fields];
             calls.push(texts);
             return {
                promise: Promise.resolve(texts.map((text) => text.replace("Returns", "返回"))),
@@ -186,24 +176,52 @@ suite("TranslationService", () => {
       };
    }
 
-   test("共享正文，按当前签名还原，重复片段只请求一次，部分命中只请求缺失部分", async () => {
+   test("只复用完整文档，保留重复片段，强制刷新重新请求", async () => {
       const { service, calls, plan } = setup();
       const first = plan("```cs\nA\n```\nReturns x.");
       const second = plan("```cs\nB\n```\nReturns x.");
-      const task = service.start(first, trace());
-      const overlap = service.start(service.prepare(analyze("Returns x.", "Returns y.", "Returns y."), "codeBlocks")!, trace());
-      assert.equal(await task.promise, "```cs\nA\n```\n返回 x.");
-      assert.equal(await overlap.promise, "返回 x.\n\n返回 y.\n\n返回 y.");
-      assert.equal(service.cached(second), "```cs\nB\n```\n返回 x.");
-      assert.equal(service.cached(plan("Returns x.")), "返回 x.");
-      const partial = service.prepare(analyze("Returns x.", "Returns z."), "codeBlocks")!;
-      assert.equal(await service.start(partial, trace()).promise, "返回 x.\n\n返回 z.");
-      assert.deepEqual(calls, [["Returns x."], ["Returns y."], ["Returns z."]]);
-      assert.equal(service.cached(plan("Returns x.", "fullText")), undefined);
+      assert.deepEqual(await service.start(first, trace()).promise, ["```cs\nA\n```\n返回 x."]);
+      assert.equal(service.cached(second), undefined);
+      assert.equal(service.cached(plan("Returns x.")), undefined);
+      const overlap = service.prepare(analyze("Returns x.", "Returns y.", "Returns y."), "codeBlocks")!;
+      await service.start(overlap, trace()).promise;
+      assert.deepEqual(calls, [["Returns x."], ["Returns x.", "Returns y.", "Returns y."]]);
+      assert.deepEqual(service.cached(overlap), ["返回 x.\n\n返回 y.\n\n返回 y."]);
       const refresh = trace();
       refresh.cache = "refresh";
-      await service.start(second, refresh).promise;
-      assert.deepEqual(calls[3], ["Returns x."]);
+      await service.start(first, refresh).promise;
+      assert.equal(calls.length, 3);
+   });
+
+   test("AI 文档边界参与缓存，跨展示复用相同文档", async () => {
+      const { service } = setup();
+      const single = service.prepareFields(["Returns x."])!;
+      await service.start(single, trace()).promise;
+      assert.deepEqual(service.cached(service.prepare(analyze("Returns x."), undefined)!), ["返回 x."]);
+      assert.equal(service.cached(service.prepareFields(["Returns x.", "Returns y."])!), undefined);
+      assert.notEqual(service.prepareFields(["A", "B"])!.key, service.prepareFields(["A\n\nB"])!.key);
+   });
+
+   test("不同重载的参数文档独立缓存，字段顺序不混用", async () => {
+      const { service } = setup();
+      const a = service.prepareFields(["Returns a.", "Returns parameter."])!;
+      const b = service.prepareFields(["Returns b.", "Returns parameter."])!;
+      await service.start(a, trace()).promise;
+      assert.equal(service.cached(b), undefined);
+      await service.start(b, trace()).promise;
+      assert.deepEqual(service.cached(a), ["返回 a.", "返回 parameter."]);
+      assert.deepEqual(service.cached(b), ["返回 b.", "返回 parameter."]);
+   });
+
+   test("已取消的旧任务迟到时不会覆盖同一原文的新任务", async () => {
+      const { service, plan } = setup();
+      const document = plan("Returns x.");
+      const stale = service.start(document, trace());
+      stale.terminate();
+      const next = service.start(document, trace());
+      await assert.rejects(stale.promise);
+      assert.deepEqual(await next.promise, ["返回 x."]);
+      assert.deepEqual(service.cached(document), ["返回 x."]);
    });
 
    test("平行请求取消一个不影响其他使用者，最后一个取消后不写缓存", async () => {
@@ -213,7 +231,7 @@ suite("TranslationService", () => {
       const second = service.start(body, trace());
       first.terminate();
       await assert.rejects(first.promise);
-      assert.equal(await second.promise, "返回 x.");
+      assert.deepEqual(await second.promise, ["返回 x."]);
       assert.equal(cancelled(), 0);
       assert.equal(calls.length, 1);
       const other = plan("Returns y.");
@@ -230,27 +248,28 @@ suite("TranslationService", () => {
       const { service, plan } = setup();
       for (const mode of ["remotePlaceholders", "localPlaceholders"] as const) {
          const a = plan("Returns `alpha`.", mode);
-         assert.equal(await service.start(a, trace()).promise, "返回 `alpha`.");
-         assert.equal(service.cached(plan("Returns `beta`.", mode)), "返回 `beta`.");
+         assert.deepEqual(await service.start(a, trace()).promise, ["返回 `alpha`."]);
+         assert.equal(service.cached(plan("Returns `beta`.", mode)), undefined);
       }
       const prefix = "Returns " + "long ".repeat(3000);
-      assert.notDeepEqual(plan(prefix + "A").keys, plan(prefix + "B").keys);
+      assert.notDeepEqual(plan(prefix + "A").key, plan(prefix + "B").key);
    });
 
    test("远程占位符损坏时不污染缓存，失败后可重试", async () => {
       let count = 0;
       const service = new TranslationService(
          new TranslationCache(new InMemoryMemento(), () => 300),
-         (mode) => mode,
-         (texts) => ({
-            promise: Promise.resolve(count++ ? texts : [texts[0] + texts[0]]),
-            terminate: () => {},
-         }),
+         (mode) => mode ?? "ai",
+         (plan) => {
+            assert.ok(plan.mode);
+            const texts = [...plan.traditional.texts];
+            return { promise: Promise.resolve(count++ ? texts : [texts[0] + texts[0]]), terminate() {} };
+         },
       );
       const plan = service.prepare(analyze("Returns `alpha`."), "remotePlaceholders")!;
       await assert.rejects(service.start(plan, trace()).promise);
       assert.equal(service.cached(plan), undefined);
-      assert.equal(await service.start(plan, trace()).promise, "Returns `alpha`.");
+      assert.deepEqual(await service.start(plan, trace()).promise, ["Returns `alpha`."]);
       assert.equal(count, 2);
    });
 
@@ -258,7 +277,7 @@ suite("TranslationService", () => {
       let calls = 0;
       const service = new TranslationService(
          new TranslationCache(new InMemoryMemento(), () => 20),
-         (mode) => mode,
+         (mode) => mode ?? "ai",
          () => ({
             promise: calls++ === 0 ? Promise.reject(new Error("模拟错误")) : Promise.resolve(["成功"]),
             terminate() {},
@@ -269,7 +288,7 @@ suite("TranslationService", () => {
       const b = service.start(plan, trace());
       await Promise.all([assert.rejects(a.promise, /模拟错误/), assert.rejects(b.promise, /模拟错误/)]);
       assert.equal(service.cached(plan), undefined);
-      assert.equal(await service.start(plan, trace()).promise, "成功");
+      assert.deepEqual(await service.start(plan, trace()).promise, ["成功"]);
       assert.equal(calls, 2);
    });
 });

@@ -3,8 +3,6 @@ import { setImmediate as flush } from "node:timers/promises";
 import { OllamaLifecycle } from "../modules/OllamaLifecycle";
 import { OllamaTranslation } from "../modules/ollama";
 import { createTranslationCacheNamespace } from "../Utils/TranslationCache";
-import { translateBatch, translateContents } from "../AggregationTranslation";
-import type { ConfigTool } from "../Utils/ConfigTool";
 
 const customPrompt = "Only translate.";
 const config = {
@@ -51,7 +49,7 @@ suite("Ollama", () => {
       manager.configure(config, true);
       await flush();
       assert.equal(calls.length, 0);
-      assert.deepEqual(await provider.invoke(["one", "two"]), ["译文", "译文"]);
+      assert.deepEqual(await provider.invoke(["one", "two"]), ["  译文  ", "  译文  "]);
       assert.equal(calls[0].method, "GET");
       assert.equal(calls[0].url, "http://localhost:11434/proxy/api/ps");
       assert.deepEqual(
@@ -150,7 +148,7 @@ suite("Ollama", () => {
       assert.equal(manager.state, "failed");
       assert.equal(calls.length, 2);
       server.before = async () => undefined;
-      assert.deepEqual(await provider.invoke(["two"]), ["译文"]);
+      assert.deepEqual(await provider.invoke(["two"]), ["  译文  "]);
       await manager.shutdown();
    });
 
@@ -317,7 +315,7 @@ suite("Ollama", () => {
       await flush();
       manager.configure({ ...config, keepAlive: false });
       finish();
-      assert.deepEqual(await result, ["译文"]);
+      assert.deepEqual(await result, ["  译文  "]);
       assert.equal(timers.length, 0);
       server.loaded = false;
       await manager.shutdown();
@@ -369,35 +367,20 @@ suite("Ollama", () => {
       await manager.shutdown();
    });
 
-   test("聚合层使用独立配置并保留代码块", async () => {
-      const { manager, calls } = fixture();
+   test("结构化翻译将 Schema 传给原生 chat 并仅发送一个请求", async () => {
+      const { manager, calls, server } = fixture();
+      const schema = { type: "object", required: ["translations"] };
       manager.configure(config);
-      const settings: Record<string, string> = {
-         translationTool: "ollama",
-         translationMode: "codeBlocks",
-         sourceLanguage: "en",
-         targetLanguage: "zh",
-      };
-      const tool = {
-         getSelect: (key: string) => settings[key],
-         getOllamaConfiguration: () => config,
-         getModelConfiguration: (mode: string) => ({
-            customPrompt: mode === "codeBlocks" ? customPrompt : "Unexpected mode",
-            parameters: { sampling: { temperature: 0, top_k: 0, top_p: 0.8 }, think: "on" },
-         }),
-      } as unknown as ConfigTool;
-      const sourceText = "Text\n\n```ts\nconst x = 1;\n```";
-      const result = await translateContents(
-         [{ sourceText, value: [] }],
-         (texts) => translateBatch(texts, tool, manager).promise,
-      );
-      assert.match(result, /译文/);
-      assert.match(result, /const x = 1;/);
-      assert.doesNotMatch(JSON.stringify(calls), /const x/);
-      assert.equal(calls[2].body?.think, true);
-      assert.deepEqual((calls[2].body?.messages as unknown[])[0], { role: "system", content: customPrompt });
-      assert.deepEqual(calls[2].body?.options, { temperature: 0, top_k: 0, top_p: 0.8 });
-      assert.ok(!("temperature" in calls[1].body!));
+      server.loaded = true;
+      const provider = new OllamaTranslation(manager, customPrompt, undefined, undefined, schema);
+      assert.deepEqual(await provider.invoke(['{"context":"whole","segments":["one","two"]}']), ["  译文  "]);
+      const chatCalls = calls.filter(({ url }) => url.endsWith("/chat"));
+      assert.equal(chatCalls.length, 1);
+      assert.deepEqual(chatCalls[0].body?.format, schema);
+      assert.deepEqual(chatCalls[0].body?.messages, [
+         { role: "system", content: customPrompt },
+         { role: "user", content: '{"context":"whole","segments":["one","two"]}' },
+      ]);
       await manager.shutdown();
    });
 });

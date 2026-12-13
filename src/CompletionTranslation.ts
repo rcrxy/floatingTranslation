@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import type { TranslationTask } from "./@types/TranslationTask";
 import type { TranslationService } from "./TranslationService";
 import { createCSharpResolver, type CompletionDocument } from "./Utils/CSharpCompletions";
-import { type ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
+import type { ConfigTool } from "./Utils/ConfigTool";
 import { output } from "./Utils/output";
 import { TranslatableContentAnalyzer } from "./Utils/TranslatableContentAnalyzer";
 import { describeFailure } from "./Utils/TranslationFailure";
@@ -53,7 +53,7 @@ interface Session {
    selected: vscode.SelectedCompletionInfo;
    source: CompletionSource;
    timer?: ReturnType<typeof setTimeout>;
-   tasks: Set<TranslationTask>;
+   tasks: Set<TranslationTask<string[]>>;
    hover?: vscode.Hover;
 }
 
@@ -238,11 +238,11 @@ export class CompletionTranslation implements vscode.Disposable {
    }
 
    private async translateBody(session: Session, text: string): Promise<string | undefined> {
-      const { contents } = new TranslatableContentAnalyzer([new vscode.Hover(text)]).invoke();
-      const mode = normalizeTranslationMode(this.config.getSelect("translationMode"));
+      const mode = this.config.getTranslationMode();
+      const { contents } = new TranslatableContentAnalyzer([new vscode.Hover(text)]).invoke(mode);
       const plan = this.translations.prepare(contents, mode);
       if (!plan) return;
-      let translated = this.translations.cached(plan);
+      let translated = this.translations.cached(plan)?.[0];
       if (translated === undefined) {
          const trace = new TranslationTrace(this.config.getSelect("translationTool"));
          trace.mode = mode;
@@ -251,7 +251,7 @@ export class CompletionTranslation implements vscode.Disposable {
          const task = this.translations.start(plan, trace);
          session.tasks.add(task);
          try {
-            translated = await task.promise;
+            [translated] = await task.promise;
          } finally {
             session.tasks.delete(task);
          }

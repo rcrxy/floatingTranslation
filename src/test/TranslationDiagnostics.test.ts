@@ -1,6 +1,12 @@
 import * as assert from "node:assert/strict";
 import { TranslationTrace } from "../Utils/TranslationTrace";
-import { aliyunFailure, describeFailure, requestJson, serviceFailure } from "../Utils/TranslationFailure";
+import {
+   aliyunFailure,
+   describeFailure,
+   requestJson,
+   serviceFailure,
+   UnsupportedStructuredOutput,
+} from "../Utils/TranslationFailure";
 import { BaiduTranslation } from "../modules/baidu";
 import { OpenAiCompatibleTranslation } from "../modules/openaiCompatible";
 import { OllamaLifecycle } from "../modules/OllamaLifecycle";
@@ -102,10 +108,7 @@ suite("Translation diagnostics", () => {
             endpoint: "https://example.org",
             apiKey: "dummy",
             model: "demo",
-            sourceLanguage: "en",
-            targetLanguage: "zh",
-            translationMode: "fullText",
-            customPrompt: "",
+            prompt: "Translate.",
          },
          async () =>
             Response.json(
@@ -121,6 +124,19 @@ suite("Translation diagnostics", () => {
       assert.match(
          describeFailure(serviceFailure("openaiCompatible", 429, { code: "insufficient_quota" })),
          /Insufficient quota/,
+      );
+      assert.ok(
+         serviceFailure("openaiCompatible", 400, {
+            message: "response_format json_schema is not supported",
+         }) instanceof UnsupportedStructuredOutput,
+      );
+      assert.ok(
+         !(
+            serviceFailure("openaiCompatible", 400, {
+               code: "unsupported_parameter",
+               message: "Unsupported parameter: top_k",
+            }) instanceof UnsupportedStructuredOutput
+         ),
       );
    });
 

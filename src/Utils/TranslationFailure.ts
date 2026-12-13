@@ -3,6 +3,9 @@ import * as vscode from "vscode";
 /** 仅包装可直接展示的本地诊断。原始异常、响应正文和服务端消息不进入日志。 */
 export class TranslationFailure extends Error {}
 
+/** 服务明确拒绝 JSON Schema 输出，允许公共翻译流程降级为直接翻译。 */
+export class UnsupportedStructuredOutput extends TranslationFailure {}
+
 export function describeFailure(error: unknown): string {
    return error instanceof TranslationFailure ? error.message : vscode.l10n.t("Unexpected translation error");
 }
@@ -94,6 +97,24 @@ export function serviceFailure(service: Service, status: number | undefined, det
    const code = typeof rawCode === "number" || typeof rawCode === "string" ? String(rawCode) : "";
    const rawMessage = typeof detail === "string" ? detail : field(detail, service === "baidu" ? "error_msg" : "message");
    const message = [code, typeof rawMessage === "string" ? rawMessage : ""].join(" ").slice(0, 1024);
+   if ((service === "ollama" || service === "openaiCompatible") && (status === 400 || status === 422 || !status)) {
+      const param = field(detail, "param");
+      const reason = typeof rawMessage === "string" ? rawMessage.slice(0, 1024).replace(/[`\x27"]/g, "") : "";
+      const unsupported =
+         (code === "unsupported_parameter" && param === (service === "ollama" ? "format" : "response_format")) ||
+         /\b(?:response_format(?:\s+(?:of type\s+)?json_schema)?|json_schema|structured outputs?)\b\s+(?:(?:is|are)\s+)?(?:not supported|unsupported)\b/i.test(
+            reason,
+         ) ||
+         /\b(?:does not support|unsupported(?: parameter| value)?|unknown (?:field|parameter)|unrecognized request argument supplied)[:\s]+(?:response_format|json_schema|structured outputs?)\b(?!\.\w)/i.test(
+            reason,
+         ) ||
+         (service === "ollama" &&
+            /(?:unknown field format\b|cannot unmarshal object into Go struct field [\w.]*format of type string|format (?:is )?not supported)/i.test(
+               reason,
+            ));
+      if (unsupported)
+         return new UnsupportedStructuredOutput(vscode.l10n.t("The translation service does not support structured output"));
+   }
    const parts: string[] = [];
    if (status) parts.push(`HTTP ${status}`);
    if (/^\d{3,6}$/.test(code) && code !== "200") parts.push(vscode.l10n.t("Service code {code}", { code }));

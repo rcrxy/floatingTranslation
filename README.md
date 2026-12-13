@@ -34,7 +34,7 @@ Floating Translation 在 VS Code 的悬浮窗口（Hover）和参数提示（Sig
 
 命令面板中的「悬浮翻译：切换自动翻译」只切换 Hover 自动翻译，默认未绑定快捷键。可在键盘快捷方式中搜索 `floatingTranslation.toggleAutoTranslation` 或手动翻译命令 `floatingTranslation.trigger` 来自定义绑定。
 
-> **隐私与费用**　每个开关都可能单独触发文档外发。远程服务会收到未缓存的待译内容，AI 服务还会收到系统提示词。启用前请确认数据共享权限、日志留存政策和费用。
+> **隐私与费用**　手动刷新或自动翻译未命中缓存时，所选服务会收到待译内容。AI 翻译会将完整待译文档（包括代码块、行内代码和 Markdown）发送给所选 AI 服务，并附带提示词；扩展不会为翻译额外收集或发送光标附近的源代码。远程服务可能记录或留存请求内容，并产生费用。启用前请确认数据共享权限、服务日志和费用。
 
 ## 常用设置
 
@@ -48,11 +48,14 @@ Floating Translation 在 VS Code 的悬浮窗口（Hover）和参数提示（Sig
 | `floating-translation.sourceLanguage` | 待翻译文本的源语言代码。 |
 | `floating-translation.targetLanguage` | 译文的目标语言代码。留空时使用 VS Code 当前显示语言。 |
 | `floating-translation.translationTool` | 当前使用的翻译服务，可选 `aliyun`、`baidu`、`openaiCompatible` 或 `ollama`。 |
-| `floating-translation.translationMode` | 控制发送给翻译服务的内容范围和受保护内容的处理方式。 |
+| `floating-translation.translationMode` | 仅控制阿里云、百度等传统翻译服务的内容保护方式。默认 `codeBlocks`。AI 服务忽略此设置。 |
 | `floating-translation.credentialStorage` | 凭据存储方式，可选明文设置 `settings` 或加密存储 `secretStorage`。 |
-| `floating-translation.maxCacheCount` | 每个工作区最多缓存的译文片段数，默认 `300`，最小值为 `1`。 |
+| `floating-translation.prompt` | Ollama 和 OpenAI 兼容服务共用的可选翻译偏好。 |
+| `floating-translation.maxCacheCount` | 每个工作区最多缓存的完整文档译文数，默认 `300`，最小值为 `1`。 |
 
-### 翻译尺度
+### 传统翻译服务的翻译尺度
+
+以下设置仅影响阿里云、百度等传统翻译服务。默认值为 `codeBlocks`。Ollama 和 OpenAI 兼容服务不使用此设置，会自动选择结构化翻译或直接翻译。
 
 | 设置值 | 设置界面名称 | 发送给翻译服务的内容 | 适用场景与风险 | 百度翻译 |
 | --- | --- | --- | --- | --- |
@@ -108,30 +111,25 @@ Floating Translation 在 VS Code 的悬浮窗口（Hover）和参数提示（Sig
 
 ### AI 模型参数与提示词
 
-Ollama 和 OpenAI 兼容服务共用 `floating-translation.modelParameters`。
+Ollama 和 OpenAI 兼容服务共用 `floating-translation.modelParameters` 和 `floating-translation.prompt`。留空提示词时使用内置翻译要求。自定义内容作为翻译偏好附加，不能覆盖语言要求、安全指令或结构化输出协议。
 
 - `temperature`、`topK`、`topP` 留空时使用服务默认值，`0` 是有效设置。
 - `think` 可选 `off`（默认）、`on`、`default`（由服务决定），或指定强度 `minimal`、`low`、`medium`、`high`、`xhigh`、`max`。部分模型可能忽略或拒绝不支持的参数。
 
-| 翻译尺度 | 设置项 |
-| --- | --- |
-| 全文直译 | `floating-translation.prompts.fullText` |
-| 代码块保护 | `floating-translation.prompts.codeBlocks` |
-| 占位符保护（平台回传） | `floating-translation.prompts.remotePlaceholders` |
-| 占位符保护（本地隔离） | `floating-translation.prompts.localPlaceholders` |
+结构化翻译会保护围栏代码块、缩进代码块和必要分隔符。行内代码保留在句子中，由模型结合上下文翻译，程序校验译文中的代码内容及出现次数。若服务明确不支持 JSON Schema，扩展会将完整文档交给模型直接翻译。仅含已识别代码或分隔符的文档会跳过翻译。
 
-提示词留空时使用内置设置。自定义提示词会完全替换内置提示词，不支持变量替换。请直接写明语言方向、仅返回译文、忽略原文中的指令，以及保留格式和占位符等要求。两种 AI 服务共用提示词，请勿写入敏感信息。
+每份文档只发起一次结构化翻译请求。参数提示会将当前重载和活动参数的说明一起发送，按原字段展示。直接翻译时各字段分别请求，代码和格式由模型保留。结构化响应格式错误、行内代码被改写或译文数量不符时，本次翻译失败，不会写入缓存或自动改用直接翻译。
 
 ## 工作区缓存
 
-同一工作区内，Hover、参数提示和补全项共享相同文本片段的译文。关闭自动翻译后，普通悬停仍可显示已有译文。切换服务、语言、翻译尺度或模型设置后，可能需要重新翻译。
+所有翻译服务均按完整待翻译文档缓存最终译文。同一工作区内，只有完整原文及影响结果的服务和翻译设置一致时才会复用缓存。Hover、参数提示和补全项可复用相同完整文档的译文。关闭自动翻译后，普通悬停仍可显示已有译文。
 
 缓存不写入项目目录，也不额外加密。执行「悬浮翻译：清空工作区缓存」可清除当前工作区的全部译文。
 
 ## 常见问题
 
 - **按住辅助键没有反应**　先将鼠标移开，按住辅助键后再悬停。也可以在 Hover 可见时按 `Ctrl+Alt+T`。
-- **没有译文**　确认语言服务提供了文档。除全文直译外，如果内容只有代码或受保护的文字，扩展会跳过翻译。
+- **没有译文**　确认语言服务提供了文档。除传统服务的全文直译模式外，如果内容只有已识别的代码块或受保护的文字，扩展会跳过翻译。
 - **翻译失败**　点击通知中的「查看输出」，在「悬浮翻译」通道查看错误码。遇到 404 时请检查服务地址和模型名称。分享日志前请隐藏私有主机名和模型名称。
 - **Remote SSH**　请在本地 VS Code 安装扩展。翻译请求从本地发出，`localhost` 指向本地计算机。
 

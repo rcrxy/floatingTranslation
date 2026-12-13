@@ -3,94 +3,90 @@ import type { TranslatableContent } from "./@types/TranslatableContent";
 import type { TranslationMode } from "./@types/TranslationConfiguration";
 import type { TranslationTask } from "./@types/TranslationTask";
 import { prepareTranslation, type PreparedTranslation } from "./AggregationTranslation";
+import { prepareAiTranslation, type AiPlan } from "./AiTranslation";
 import { createTranslationCacheKey, type TranslationCache } from "./Utils/TranslationCache";
 import type { TranslationTrace } from "./Utils/TranslationTrace";
 
-interface Batch {
+interface Pending {
    task: TranslationTask<string[]>;
    users: number;
-   keys: string[];
 }
 
-export interface TranslationRequestPlan extends PreparedTranslation {
-   keys: string[];
-   mode: TranslationMode;
-}
+export type TranslationRequestPlan = { key: string } & (
+   { mode: TranslationMode; traditional: PreparedTranslation } | { mode: undefined; ai: AiPlan }
+);
 
-/** 三种展示共享请求片段和正在执行的批次，各自保留原文的还原方式。 */
+/** 一份完整原文共享一次请求和最终译文。多个独立字段保留各自的位置。 */
 export class TranslationService {
-   private readonly pending = new Map<string, { batch: Batch; index: number }>();
+   private readonly pending = new Map<string, Pending>();
 
    public constructor(
       private readonly cache: TranslationCache,
-      private readonly namespace: (mode: TranslationMode) => string,
-      private readonly send: (texts: string[], trace: TranslationTrace) => TranslationTask<string[]>,
+      private readonly namespace: (mode?: TranslationMode) => string,
+      private readonly send: (plan: TranslationRequestPlan, trace: TranslationTrace) => TranslationTask<string[]>,
    ) {}
 
-   public prepare(contents: readonly TranslatableContent[], mode: TranslationMode): TranslationRequestPlan | undefined {
-      const plan = prepareTranslation(contents, mode);
-      if (!plan.texts.length) return;
-      const context = this.namespace(mode);
-      const keys = plan.texts.map((text) => createTranslationCacheKey(context, text));
-      return { ...plan, keys, mode };
+   public prepare(
+      contents: readonly TranslatableContent[],
+      mode: TranslationMode | undefined,
+   ): TranslationRequestPlan | undefined {
+      const texts = contents.map((content) => content.sourceText);
+      if (!mode) return this.prepareFields([texts.join("\n\n")]);
+      const traditional = prepareTranslation(contents, mode);
+      if (!traditional.texts.length) return;
+      return { key: createTranslationCacheKey(this.namespace(mode), JSON.stringify(texts)), mode, traditional };
    }
 
-   public cached(plan: TranslationRequestPlan): string | undefined {
-      const values = this.cache.getMany(plan.keys);
-      if (values.every((value): value is string => value !== undefined)) return plan.restore(values);
+   public prepareFields(fields: readonly string[]): TranslationRequestPlan | undefined {
+      const ai = prepareAiTranslation(fields);
+      if (ai) return { key: createTranslationCacheKey(this.namespace(), JSON.stringify(fields)), mode: undefined, ai };
    }
 
-   public start(plan: TranslationRequestPlan, trace: TranslationTrace): TranslationTask {
-      if (trace.cache === "refresh") void this.cache.update(new Map(plan.keys.map((key) => [key, undefined])));
-      const cached = this.cache.getMany(plan.keys);
-      const missing = new Map<string, string>();
-      plan.keys.forEach((key, i) => {
-         if (cached[i] === undefined && !this.pending.has(key)) missing.set(key, plan.texts[i]);
-      });
-      if (missing.size) {
-         const task = this.send([...missing.values()], trace);
-         const batch: Batch = { task, users: 0, keys: [...missing.keys()] };
-         batch.keys.forEach((key, index) => this.pending.set(key, { batch, index }));
-      }
+   public cached(plan: TranslationRequestPlan): string[] | undefined {
+      const fields = this.cache.get(plan.key);
+      if (fields?.length === (plan.mode ? 1 : plan.ai.fields.length)) return fields;
+   }
 
-      const batches = new Set<Batch>();
-      const parts = plan.keys.map((key, i) => {
-         if (cached[i] !== undefined) return cached[i];
-         const { batch, index } = this.pending.get(key)!;
-         batches.add(batch);
-         return batch.task.promise.then((results) => results[index]);
-      });
-      for (const batch of batches) batch.users++;
-      let released = false;
-      const release = (cancel: boolean) => {
-         if (released) return;
-         released = true;
-         for (const batch of batches) {
-            if (--batch.users) continue;
-            for (const key of batch.keys) this.pending.delete(key);
-            if (cancel) batch.task.terminate();
-         }
-      };
-      const promise = Promise.all(parts)
-         .then((values) => {
-            if (released) throw new CancellationError();
-            // 先校验并还原，避免把失效的占位符写回其他区域共用的缓存。
-            const translated = plan.restore(values);
-            const entries = new Map<string, string>();
-            values.forEach((value, i) => {
-               if (cached[i] !== undefined || !value.trim()) return;
-               if (plan.mode === "remotePlaceholders" && !hasAllTokens(plan.texts[i], value)) return;
-               entries.set(plan.keys[i], value);
+   public start(plan: TranslationRequestPlan, trace: TranslationTrace): TranslationTask<string[]> {
+      const { key } = plan;
+      if (trace.cache === "refresh") void this.cache.delete(key);
+      let pending = this.pending.get(key);
+      if (!pending) {
+         const request = this.send(plan, trace);
+         const promise = request.promise
+            .then((results) => {
+               if (this.pending.get(key) !== pending) throw new CancellationError();
+               const fields = plan.mode ? [plan.traditional.restore(results)] : results;
+               const incomplete =
+                  plan.mode === "remotePlaceholders" &&
+                  plan.traditional.texts.some((text, i) =>
+                     (text.match(/\{\{\d{10}:\d{4,}\}\}/g) ?? []).some((token) => !results[i].includes(token)),
+                  );
+               if (!incomplete && results.every((text) => text.trim())) void this.cache.set(key, fields);
+               return fields;
+            })
+            .finally(() => {
+               if (this.pending.get(key) === pending) this.pending.delete(key);
             });
-            void this.cache.update(entries);
-            release(false);
-            return translated;
-         })
-         .finally(() => release(true));
-      return { promise, terminate: () => release(true) };
+         pending = { task: { promise, terminate: request.terminate }, users: 0 };
+         this.pending.set(key, pending);
+      }
+      const shared = pending;
+      shared.users++;
+      let cancelled = false;
+      return {
+         promise: shared.task.promise.then((fields) => {
+            if (cancelled) throw new CancellationError();
+            return fields;
+         }),
+         terminate: () => {
+            if (cancelled) return;
+            cancelled = true;
+            if (--shared.users === 0 && this.pending.get(key) === shared) {
+               this.pending.delete(key);
+               shared.task.terminate();
+            }
+         },
+      };
    }
-}
-
-function hasAllTokens(source: string, translated: string): boolean {
-   return (source.match(/\{\{\d{10}:\d{4,}\}\}/g) ?? []).every((token) => translated.includes(token));
 }

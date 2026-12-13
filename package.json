@@ -272,6 +272,14 @@
                   "scope": "application",
                   "markdownDescription": "%configuration.generalPlatformCredentials.description%",
                   "order": 6
+               },
+               "floating-translation.prompt": {
+                  "type": "string",
+                  "default": "",
+                  "scope": "application",
+                  "editPresentation": "multilineText",
+                  "markdownDescription": "%configuration.prompt.description%",
+                  "order": 7
                }
             }
          },
@@ -346,48 +354,9 @@
             }
          },
          {
-            "id": "floating-translation.prompts",
-            "title": "%configuration.prompts.title%",
-            "order": 8,
-            "properties": {
-               "floating-translation.prompts.fullText": {
-                  "type": "string",
-                  "default": "",
-                  "scope": "application",
-                  "editPresentation": "multilineText",
-                  "markdownDescription": "%configuration.prompts.fullText.description%",
-                  "order": 1
-               },
-               "floating-translation.prompts.codeBlocks": {
-                  "type": "string",
-                  "default": "",
-                  "scope": "application",
-                  "editPresentation": "multilineText",
-                  "markdownDescription": "%configuration.prompts.codeBlocks.description%",
-                  "order": 2
-               },
-               "floating-translation.prompts.remotePlaceholders": {
-                  "type": "string",
-                  "default": "",
-                  "scope": "application",
-                  "editPresentation": "multilineText",
-                  "markdownDescription": "%configuration.prompts.remotePlaceholders.description%",
-                  "order": 3
-               },
-               "floating-translation.prompts.localPlaceholders": {
-                  "type": "string",
-                  "default": "",
-                  "scope": "application",
-                  "editPresentation": "multilineText",
-                  "markdownDescription": "%configuration.prompts.localPlaceholders.description%",
-                  "order": 4
-               }
-            }
-         },
-         {
             "id": "floating-translation.ollamaConfiguration",
             "title": "%configuration.ollamaConfiguration.title%",
-            "order": 9,
+            "order": 8,
             "properties": {
                "floating-translation.ollamaConfiguration.endpoint": {
                   "type": "string",
@@ -422,7 +391,7 @@
          {
             "id": "floating-translation.openAiCompatibleConfiguration",
             "title": "%configuration.openAiCompatibleConfiguration.title%",
-            "order": 10,
+            "order": 9,
             "properties": {
                "floating-translation.openAiCompatibleConfiguration.endpoint": {
                   "type": "string",

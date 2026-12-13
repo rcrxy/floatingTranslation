@@ -5,14 +5,12 @@ import type { TranslationMode } from "./@types/TranslationConfiguration";
 import type { TranslatableContent, TranslatableContentValue, TranslationPlaceholder } from "./@types/TranslatableContent";
 import { AliyunTranslation } from "./modules/aliyun";
 import { BaiduTranslation } from "./modules/baidu";
-import { OpenAiCompatibleTranslation } from "./modules/openaiCompatible";
-import type { OllamaLifecycle } from "./modules/OllamaLifecycle";
-import { OllamaTranslation, normalizeBase } from "./modules/ollama";
-import { buildTranslationPrompt } from "./Utils/TranslationPrompt";
 import { ConfigTool, defaultTranslationMode, normalizeTranslationMode } from "./Utils/ConfigTool";
 import { TranslationFailure } from "./Utils/TranslationFailure";
 import type { TranslationTrace } from "./Utils/TranslationTrace";
-import { restoreTranslationPlaceholders } from "./Utils/TranslatableContentAnalyzer";
+import { restoreTranslationPlaceholders, thematicBreakPattern } from "./Utils/TranslatableContentAnalyzer";
+
+export const inlineCodePattern = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
 
 type TranslationPlanPart =
    | {
@@ -28,11 +26,10 @@ type TranslationPlan = {
    readonly parts: readonly TranslationPlanPart[];
 };
 
-/** 只为未命中的请求单元创建服务，保留平台批处理和并发控制。 */
+/** 传统翻译平台保留原有的批处理和并发控制。 */
 export function translateBatch(
    texts: readonly string[],
    configTool: ConfigTool,
-   ollama: OllamaLifecycle,
    trace?: TranslationTrace,
 ): TranslationTask<string[]> {
    let provider: TranslationProvider | undefined;
@@ -46,41 +43,21 @@ export function translateBatch(
    return { promise, terminate };
 
    async function startTranslation(): Promise<string[]> {
-      // Ollama 无需读取其他服务的配置和 SecretStorage。
-      if (configTool.getSelect("translationTool") === "ollama") {
-         const config = configTool.getOllamaConfiguration();
-         const mode = normalizeTranslationMode(configTool.getSelect("translationMode"));
-         const { customPrompt, parameters } = configTool.getModelConfiguration(mode);
-         const prompt = buildTranslationPrompt(
-            mode,
-            configTool.getSelect("sourceLanguage") || "auto",
-            configTool.getSelect("targetLanguage") || vscode.env.language,
-            customPrompt,
-         );
-         provider = new OllamaTranslation(ollama, prompt, parameters, trace);
-         return invokeTranslation(
-            texts,
-            createTranslationInvoker(provider, trace, normalizeBase(config.endpoint), config.model),
-         );
-      }
-
-      const configuration = await configTool.getAll();
+      const configuration = await configTool.getTraditionalConfiguration();
 
       if (terminated) {
          throw new TranslationFailure(vscode.l10n.t("The translation request was terminated"));
       }
 
-      // 空源语言交给服务自动识别；空目标语言跟随 VS Code 当前显示语言。
-      const sourceLanguage = configuration.sourceLanguage || "auto";
-      const targetLanguage = configuration.targetLanguage || vscode.env.language;
+      const { sourceLanguage, targetLanguage, id, secret } = configuration;
 
       switch (configuration.translationTool) {
          case "aliyun": {
             const aliyun = new AliyunTranslation({
                sourceLanguage,
                targetLanguage,
-               accessKeyId: configuration.aliyunAccessKeyId,
-               accessKeySecret: configuration.aliyunAccessKeySecret,
+               accessKeyId: id,
+               accessKeySecret: secret,
                concurrency: configuration.QPS,
             });
             provider = aliyun;
@@ -91,35 +68,13 @@ export function translateBatch(
             const baidu = new BaiduTranslation({
                sourceLanguage,
                targetLanguage,
-               appId: configuration.baiduAppId,
-               appKey: configuration.baiduAppKey,
+               appId: id,
+               appKey: secret,
                concurrency: configuration.QPS,
             });
             provider = baidu;
 
             return invokeTranslation(texts, createTranslationInvoker(baidu, trace));
-         }
-         case "openaiCompatible": {
-            const openAiCompatible = new OpenAiCompatibleTranslation({
-               endpoint: configuration.openAiCompatibleEndpoint,
-               apiKey: configuration.openAiCompatibleApiKey,
-               model: configuration.openAiCompatibleModel,
-               sourceLanguage,
-               targetLanguage,
-               translationMode: configuration.translationMode,
-               ...configTool.getModelConfiguration(configuration.translationMode),
-            });
-            provider = openAiCompatible;
-
-            return invokeTranslation(
-               texts,
-               createTranslationInvoker(
-                  openAiCompatible,
-                  trace,
-                  configuration.openAiCompatibleEndpoint,
-                  configuration.openAiCompatibleModel,
-               ),
-            );
          }
          default:
             throw new TranslationFailure(
@@ -131,15 +86,10 @@ export function translateBatch(
    }
 }
 
-function createTranslationInvoker(
-   provider: TranslationProvider,
-   trace?: TranslationTrace,
-   endpoint?: string,
-   model?: string,
-): TranslationInvoker {
+function createTranslationInvoker(provider: TranslationProvider, trace?: TranslationTrace): TranslationInvoker {
    return async (sourceTexts) => {
-      trace?.invocation(provider, sourceTexts, endpoint, model);
-      trace?.step(provider instanceof OllamaTranslation ? "queue" : "translate");
+      trace?.invocation(provider, sourceTexts);
+      trace?.step("translate");
       const result = await provider.invoke(sourceTexts);
       trace?.step("restore");
       return result;
@@ -165,7 +115,7 @@ export function hasTranslatableContent(contents: readonly TranslatableContent[],
    return prepareTranslation(contents, mode).texts.length > 0;
 }
 
-/** 发送和缓存使用相同的片段，代码、空白和占位符映射只属于本次展示。 */
+/** 传统平台按用户选择的保护模式生成请求和还原计划。 */
 export function prepareTranslation(contents: readonly TranslatableContent[], mode: TranslationMode): PreparedTranslation {
    const texts: string[] = [];
    switch (mode) {
@@ -201,15 +151,15 @@ export function prepareTranslation(contents: readonly TranslatableContent[], mod
    }
 }
 
-/** 扫描原始 Markdown，把围栏代码和缩进代码登记为不发送的字面片段。 */
-function createCodeBlockProtectionPlan(sourceText: string, sourceTexts: string[]): TranslationPlan {
+/** 块级代码由本地原样恢复。AI 只在完整上下文中接收这些代码。 */
+export function createCodeBlockProtectionPlan(sourceText: string, sourceTexts: string[], ai = false): TranslationPlan {
    const parts: TranslationPlanPart[] = [];
    const lines = sourceText.match(/[^\r\n]*(?:\r\n|\n|$)/g)?.filter((line) => line.length > 0) ?? [];
    let translatableText = "";
    let fence: { readonly marker: "`" | "~"; readonly length: number } | undefined;
 
    const flushTranslatableText = (): void => {
-      appendPlannedText(parts, translatableText, sourceTexts);
+      appendPlannedText(parts, translatableText, sourceTexts, ai);
       translatableText = "";
    };
 
@@ -240,7 +190,7 @@ function createCodeBlockProtectionPlan(sourceText: string, sourceTexts: string[]
          continue;
       }
 
-      if (/^(?: {4}|\t)/.test(lineContent)) {
+      if (/^(?: {4}|\t)/.test(lineContent) || (ai && (!lineContent.trim() || thematicBreakPattern.test(lineContent)))) {
          flushTranslatableText();
          appendLiteralPart(parts, line);
          continue;
@@ -327,10 +277,10 @@ function createTranslationPlan(
 }
 
 /** 登记一个可能包含首尾空白的自然语言片段。 */
-function appendPlannedText(parts: TranslationPlanPart[], text: string, sourceTexts: string[]): void {
+function appendPlannedText(parts: TranslationPlanPart[], text: string, sourceTexts: string[], ai = false): void {
    const trimmedText = text.trim();
 
-   if (!trimmedText || !/\p{L}/u.test(trimmedText)) {
+   if (!trimmedText || !/\p{L}/u.test(ai ? trimmedText.replace(inlineCodePattern, "") : trimmedText)) {
       appendLiteralPart(parts, text);
       return;
    }
@@ -359,6 +309,6 @@ function appendLiteralPart(parts: TranslationPlanPart[], text: string): void {
 }
 
 /** 按翻译计划合并平台返回的自然语言片段和本地保存的精确占位符。 */
-function restoreTranslationPlan(plan: TranslationPlan, translatedTexts: readonly string[]): string {
+export function restoreTranslationPlan(plan: TranslationPlan, translatedTexts: readonly string[]): string {
    return plan.parts.map((part) => (part.kind === "literal" ? part.text : translatedTexts[part.translationIndex])).join("");
 }

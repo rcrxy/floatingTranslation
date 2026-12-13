@@ -1,16 +1,16 @@
 import { createHash } from "node:crypto";
-import { buildTranslationPrompt } from "./TranslationPrompt";
+import { buildTranslationPrompt, structuredInstruction, directInstruction } from "./TranslationPrompt";
 import type * as vscode from "vscode";
 import type { ModelParameters, TranslationMode } from "../@types/TranslationConfiguration";
 
 export const defaultTranslationCacheCount = 300;
 
 const cacheStorageKey = "floatingTranslation.translationCache";
-const cacheVersion = 2;
+const cacheVersion = 3;
 
 export interface TranslationCacheContext {
    readonly translationTool: string;
-   readonly translationMode: TranslationMode;
+   readonly translationMode?: TranslationMode;
    readonly sourceLanguage: string;
    readonly targetLanguage: string;
    readonly endpoint?: string;
@@ -21,35 +21,31 @@ export interface TranslationCacheContext {
 
 interface StoredTranslationCache {
    readonly version: number;
-   readonly entries: Record<string, string>;
+   readonly entries: Record<string, string[]>;
    readonly order: readonly string[];
 }
 
 interface TranslationCacheState {
-   entries: Record<string, string>;
+   entries: Record<string, string[]>;
    order: string[];
 }
 
-/** 每次分析仅计算一次服务配置摘要，供所有请求片段共用。 */
+/** 配置摘要与完整原文共同标识一次翻译。 */
 export function createTranslationCacheNamespace(context: TranslationCacheContext): string {
    // 内置提示词可能随扩展更新而变化。与请求共用生成逻辑，只对最终生效的内容做摘要。
    const usesPrompt = context.translationTool === "ollama" || context.translationTool === "openaiCompatible";
    const keyInput = {
       version: cacheVersion,
       translationTool: context.translationTool,
-      translationMode: context.translationMode,
+      translationMode: usesPrompt ? undefined : context.translationMode,
       sourceLanguage: context.sourceLanguage,
       targetLanguage: context.targetLanguage,
       parameters: context.parameters,
       endpoint: context.endpoint,
       model: context.model,
+      protocol: usesPrompt ? [structuredInstruction, directInstruction] : undefined,
       customPrompt: usesPrompt
-         ? buildTranslationPrompt(
-              context.translationMode,
-              context.sourceLanguage,
-              context.targetLanguage,
-              context.customPrompt ?? "",
-           )
+         ? buildTranslationPrompt(context.sourceLanguage, context.targetLanguage, context.customPrompt ?? "")
          : undefined,
    };
 
@@ -60,7 +56,7 @@ export function createTranslationCacheKey(namespace: string, text: string): stri
    return createHash("sha256").update(namespace).update("\0").update(text).digest("hex");
 }
 
-/** 将译文片段保存在当前工作区，并按最近使用顺序淘汰旧条目。 */
+/** 将完整译文保存在当前工作区，并按最近使用顺序淘汰旧条目。 */
 export class TranslationCache {
    private state: TranslationCacheState;
    private writeQueue: Promise<boolean> = Promise.resolve(true);
@@ -73,48 +69,26 @@ export class TranslationCache {
       this.state = readCacheState(memento);
    }
 
-   public getMany(keys: readonly string[]): (string | undefined)[] {
+   public get(key: string): string[] | undefined {
       const trimmed = this.trimToCapacity(this.readMaxCacheCount());
-      const hits = new Set<string>();
-      const values = keys.map((key) => {
-         const value = this.state.entries[key];
-         if (value !== undefined) {
-            hits.delete(key);
-            hits.add(key);
-         }
-         return value;
-      });
-      const order = this.state.order;
-      const moved = [...hits].some((key, i) => order[order.length - hits.size + i] !== key);
-      if (moved) this.state.order = [...order.filter((key) => !hits.has(key)), ...hits];
+      const value = this.state.entries[key];
+      const moved = value !== undefined && this.state.order.at(-1) !== key;
+      if (moved) this.state.order = [...this.state.order.filter((item) => item !== key), key];
       if (moved || trimmed) void this.persist();
-      return values;
+      return value;
    }
 
-   public async get(key: string): Promise<string | undefined> {
-      return this.getMany([key])[0];
-   }
-
-   public async update(entries: ReadonlyMap<string, string | undefined>): Promise<boolean> {
-      if (!entries.size) return true;
-      this.state.order = this.state.order.filter((key) => !entries.has(key));
-      for (const [key, value] of entries) {
-         if (value === undefined) delete this.state.entries[key];
-         else {
-            this.state.entries[key] = value;
-            this.state.order.push(key);
-         }
-      }
+   public set(key: string, value: string[]): Promise<boolean> {
+      this.state.entries[key] = value;
+      this.state.order = [...this.state.order.filter((item) => item !== key), key];
       this.trimToCapacity(this.readMaxCacheCount());
       return this.persist();
    }
 
-   public set(key: string, translatedText: string): Promise<boolean> {
-      return this.update(new Map([[key, translatedText]]));
-   }
-
    public delete(key: string): Promise<boolean> {
-      return this.update(new Map([[key, undefined]]));
+      delete this.state.entries[key];
+      this.state.order = this.state.order.filter((item) => item !== key);
+      return this.persist();
    }
 
    public async trim(): Promise<boolean> {
@@ -192,10 +166,10 @@ function readCacheState(memento: vscode.Memento): TranslationCacheState {
       return createEmptyCacheState();
    }
 
-   const entries: Record<string, string> = {};
+   const entries: Record<string, string[]> = {};
 
    for (const [key, value] of Object.entries(stored.entries)) {
-      if (typeof value === "string") {
+      if (Array.isArray(value) && value.length && value.every((item) => typeof item === "string" && item.trim())) {
          entries[key] = value;
       }
    }

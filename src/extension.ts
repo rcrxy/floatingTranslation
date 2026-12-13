@@ -1,8 +1,9 @@
 import * as vscode from "vscode";
-import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
+import { ConfigTool } from "./Utils/ConfigTool";
 import { output, outputChannelName } from "./Utils/output";
 import { TranslationCache } from "./Utils/TranslationCache";
 import { createModifierReader, loadWindowsKeyState } from "./Utils/ModifierState";
+import { AiTranslation } from "./AiTranslation";
 import { translateBatch } from "./AggregationTranslation";
 import { TranslationService } from "./TranslationService";
 import { CompletionTranslation } from "./CompletionTranslation";
@@ -62,10 +63,12 @@ export function activate(context: vscode.ExtensionContext): void {
    let ollamaConfig = readOllama();
    ollama.configure(ollamaConfig, true);
    const status = new TranslationStatus();
+   const ai = new AiTranslation(configTool, ollama);
    const translations = new TranslationService(
       translationCache,
       (mode) => configTool.getCacheNamespace(mode),
-      (texts, trace) => status.track(translateBatch(texts, configTool, ollama, trace)),
+      (plan, trace) =>
+         status.track(plan.mode ? translateBatch(plan.traditional.texts, configTool, trace) : ai.start(plan.ai, trace)),
    );
    const completions = new CompletionTranslation(configTool, translations);
    const signatures = new SignatureTranslation(configTool, translations);
@@ -280,24 +283,20 @@ export function activate(context: vscode.ExtensionContext): void {
 
       // 单独修改生命周期选项时，保留当前翻译及 Hover；其他平台无需响应 Ollama 设置。
       const service = configTool.getSelect("translationTool");
-      const usesModel = service === "ollama" || service === "openaiCompatible";
-      if (
+      const modelChanged =
+         affects("translationTool") ||
          previous?.endpoint !== ollamaConfig?.endpoint ||
          previous?.model !== ollamaConfig?.model ||
-         (usesModel &&
-            (affects("modelParameters") ||
-               affects("prompts." + normalizeTranslationMode(configTool.getSelect("translationMode"))))) ||
+         (service === "openaiCompatible" &&
+            (affects("openAiCompatibleConfiguration.endpoint") || affects("openAiCompatibleConfiguration.model")));
+      if (modelChanged) ai.reset();
+      const usesModel = service === "ollama" || service === "openaiCompatible";
+      if (
+         modelChanged ||
+         (usesModel && (affects("modelParameters") || affects("prompt"))) ||
          (service === "openaiCompatible" && affects("openAiCompatibleConfiguration")) ||
-         (!usesModel && affects("generalPlatformCredentials")) ||
-         [
-            "translationTool",
-            "translationMode",
-            "sourceLanguage",
-            "targetLanguage",
-            "triggerModifier",
-            "maxCacheCount",
-            "credentialStorage",
-         ].some(affects)
+         (!usesModel && (affects("generalPlatformCredentials") || affects("translationMode"))) ||
+         ["sourceLanguage", "targetLanguage", "triggerModifier", "maxCacheCount", "credentialStorage"].some(affects)
       ) {
          invalidateTranslations();
       }

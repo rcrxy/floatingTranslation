@@ -1,8 +1,6 @@
 import * as assert from "node:assert/strict";
-import type { FloatingTranslationConfiguration } from "../@types/TranslationConfiguration";
 import type { TranslatableContent, TranslationPlaceholder } from "../@types/TranslatableContent";
 import { translateBatch, hasTranslatableContent, translateContents } from "../AggregationTranslation";
-import { OllamaLifecycle } from "../modules/OllamaLifecycle";
 import { type ConfigTool, normalizeTranslationMode } from "../Utils/ConfigTool";
 
 suite("AggregationTranslation", () => {
@@ -19,29 +17,23 @@ suite("AggregationTranslation", () => {
    });
 
    test("配置读取完成前允许上层终止翻译任务", async () => {
-      let resolveConfiguration: (configuration: FloatingTranslationConfiguration) => void = () => undefined;
-      const configurationPromise = new Promise<FloatingTranslationConfiguration>((resolve) => {
+      type Configuration = Awaited<ReturnType<ConfigTool["getTraditionalConfiguration"]>>;
+      let resolveConfiguration: (configuration: Configuration) => void = () => undefined;
+      const configurationPromise = new Promise<Configuration>((resolve) => {
          resolveConfiguration = resolve;
       });
       const configTool = {
          getSelect: () => "baidu",
-         getAll: () => configurationPromise,
+         getTraditionalConfiguration: () => configurationPromise,
       } as unknown as ConfigTool;
-      const task = translateBatch(["Text"], configTool, new OllamaLifecycle((error) => assert.fail(String(error))));
+      const task = translateBatch(["Text"], configTool);
 
       task.terminate();
       resolveConfiguration({
          translationTool: "baidu",
-         translationMode: "fullText",
-         credentialStorage: "settings",
-         aliyunAccessKeyId: "",
-         aliyunAccessKeySecret: "",
-         baiduAppId: "test-app-id",
-         baiduAppKey: "test-app-key",
+         id: "test-app-id",
+         secret: "test-app-key",
          QPS: 1,
-         openAiCompatibleEndpoint: "",
-         openAiCompatibleApiKey: "",
-         openAiCompatibleModel: "",
          sourceLanguage: "en",
          targetLanguage: "zh",
       });

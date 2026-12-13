@@ -4,7 +4,7 @@ import type { TriggerModifier } from "./@types/TranslationConfiguration";
 import type { TranslatableContent } from "./@types/TranslatableContent";
 import type { ModelLoad, OllamaLifecycle } from "./modules/OllamaLifecycle";
 import type { TranslationRequestPlan, TranslationService } from "./TranslationService";
-import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
+import { ConfigTool } from "./Utils/ConfigTool";
 import { TranslationTrace } from "./Utils/TranslationTrace";
 import { describeFailure } from "./Utils/TranslationFailure";
 import { output } from "./Utils/output";
@@ -150,8 +150,8 @@ export function registerHoverTranslation(
          }
 
          trace.step("analyze");
-         const analysis = new TranslatableContentAnalyzer(hovers).invoke();
-         const mode = normalizeTranslationMode(configTool.getSelect("translationMode"));
+         const mode = configTool.getTranslationMode();
+         const analysis = new TranslatableContentAnalyzer(hovers).invoke(mode);
          if (currentRequest && currentRequest.contentKey !== analysis.key) cancelRequest();
          const plan = translations.prepare(analysis.contents, mode);
          if (!plan) return;
@@ -192,9 +192,9 @@ export function registerHoverTranslation(
          if (!source || !canAppend(session)) return;
          session.captured = source;
 
-         trace.mode = normalizeTranslationMode(configTool.getSelect("translationMode"));
+         trace.mode = source.plan.mode;
          trace.step("cache");
-         const cached = translations.cached(source.plan);
+         const cached = translations.cached(source.plan)?.[0];
          if (!canAppend(session)) return;
 
          let request = matchingRequest(session, source);
@@ -232,7 +232,7 @@ export function registerHoverTranslation(
       let request = matchingRequest(session, source);
       if (!request?.pending) {
          const trace = new TranslationTrace(configTool.getSelect("translationTool"));
-         trace.mode = normalizeTranslationMode(configTool.getSelect("translationMode"));
+         trace.mode = source.plan.mode;
          trace.cache = "refresh";
          request = startTranslation(session, source, false, trace);
       }
@@ -323,7 +323,7 @@ export function registerHoverTranslation(
          let outcome: "success" | "failed" | "cancelled" | "unchanged" = "cancelled";
          let failure: string | undefined;
          try {
-            const translated = await waitForHover(task.promise, cancellation.signal);
+            const translated = (await waitForHover(task.promise, cancellation.signal))?.[0];
             if (translated === undefined || currentRequest?.id !== id || !isLocationValid(session)) return;
 
             if (translated === source.contents.map((content) => content.sourceText).join("\n\n")) {

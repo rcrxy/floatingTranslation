@@ -34,7 +34,7 @@ The translation Hover can overlap the suggestion list. The native details pane k
 
 The `floatingTranslation.toggleAutoTranslation` command only toggles automatic Hover translation and has no default shortcut. Search for it or the manual translation command `floatingTranslation.trigger` in Keyboard Shortcuts to assign a key binding.
 
-> **Privacy and costs.** Each option can independently send uncached documentation to the selected service. AI services also receive the system prompt. Before enabling a remote service, check data sharing permissions, retention policies, and fees.
+> **Privacy and costs.** Manual refreshes and automatic translations on cache misses send content to the selected service. AI translation sends the complete document, including code blocks, inline code, and Markdown, with the prompt to the selected AI service. The extension does not collect or send surrounding source code for translation. Remote services may log or retain request content and charge for usage. Check data sharing permissions, service logging, and fees before enabling a service.
 
 ## Common settings
 
@@ -48,11 +48,14 @@ The `floatingTranslation.toggleAutoTranslation` command only toggles automatic H
 | `floating-translation.sourceLanguage` | The source language code of the text to translate. |
 | `floating-translation.targetLanguage` | The target language code for translations. When empty, the current VS Code display language is used. |
 | `floating-translation.translationTool` | The translation service currently in use: `aliyun`, `baidu`, `openaiCompatible`, or `ollama`. |
-| `floating-translation.translationMode` | Controls which content is sent to the translation service and how protected content is handled. |
+| `floating-translation.translationMode` | Content protection for traditional services such as Alibaba Cloud and Baidu only. Defaults to `codeBlocks`. AI services ignore this setting. |
 | `floating-translation.credentialStorage` | The credential storage method: plain-text settings (`settings`) or encrypted storage (`secretStorage`). |
-| `floating-translation.maxCacheCount` | Maximum translated segments per workspace. Defaults to `300`, minimum `1`. |
+| `floating-translation.prompt` | Optional shared translation preference for Ollama and OpenAI-compatible services. |
+| `floating-translation.maxCacheCount` | Maximum complete-document translations per workspace. Defaults to `300`, minimum `1`. |
 
-### Translation modes
+### Translation modes for traditional services
+
+These modes affect traditional translation services such as Alibaba Cloud and Baidu only. The default is `codeBlocks`. Ollama and OpenAI-compatible services ignore this setting and automatically choose structured or direct translation.
 
 | Setting value | Settings UI label | Content sent to the translation service | Use cases and risks | Baidu Translate |
 | --- | --- | --- | --- | --- |
@@ -108,30 +111,25 @@ Keeping a model loaded consumes RAM or VRAM. Switching services, endpoints, or m
 
 ### AI model settings and prompts
 
-Ollama and OpenAI-compatible services share `floating-translation.modelParameters`.
+Ollama and OpenAI-compatible services share `floating-translation.modelParameters` and `floating-translation.prompt`. Leave the prompt blank to use the built-in translation instructions. Custom text is added as a translation preference and cannot override language requirements, safety instructions, or the structured-output protocol.
 
 - Leave `temperature`, `topK`, and `topP` blank to use service defaults. An explicit `0` is sent as configured.
 - Set `think` to `off` (default), `on`, `default` (service decides), or an effort level of `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`. Models may ignore or reject unsupported parameters.
 
-| Translation mode | Setting |
-| --- | --- |
-| Translate full text | `floating-translation.prompts.fullText` |
-| Protect code blocks | `floating-translation.prompts.codeBlocks` |
-| Protect placeholders (service round-trip) | `floating-translation.prompts.remotePlaceholders` |
-| Protect placeholders (local isolation) | `floating-translation.prompts.localPlaceholders` |
+Structured translation protects fenced code blocks, indented code blocks, and required separators. Inline code remains in its sentence so the model can translate with context. The extension validates inline-code content and occurrence counts in the result. If a service explicitly rejects JSON Schema, the extension sends the complete document for direct translation. Documents containing only recognized code or separators are skipped.
 
-Leave a prompt blank to use the built-in instructions. A custom prompt replaces them entirely and has no variable substitution. Specify the languages, ask for translation only, and instruct the model to ignore instructions in the source and preserve formatting and placeholders. Both AI services share these prompts. Keep sensitive information out of them.
+The extension sends one structured request per document. Signature Help groups the current overload and active parameter, then maps translations back to their original fields. Direct translation sends each field separately and relies on the model to retain formatting. Malformed output, changed inline code or an incorrect translation count fails the structured request without caching or retrying in direct mode.
 
 ## Workspace cache
 
-Hovers, parameter hints, and completions share translations for identical text segments in the same workspace. Ordinary Hovers still show cached translations when automatic translation is off. Changing services, languages, translation modes, or model settings may require a new translation.
+All services cache final translations by complete document. A cached result is reused in the same workspace when the complete source text and settings that affect translation match. Hovers, parameter hints, and completions can reuse the translation of the same complete document. Ordinary Hovers still show cached translations when automatic translation is off.
 
 The cache is stored outside the project directory without additional encryption. Run `Floating Translation: Clear Workspace Cache` to remove all cached translations for the current workspace.
 
 ## Troubleshooting
 
 - **The modifier has no effect.** Move the pointer away, hold the modifier, and hover again. You can also press `Ctrl+Alt+T` while the Hover is visible.
-- **No translation appears.** Check that the language service provides documentation. Except in full-text mode, the extension skips content consisting entirely of code or protected text.
+- **No translation appears.** Check that the language service provides documentation. Except in traditional full-text mode, the extension skips content consisting entirely of recognized code blocks or protected text.
 - **Translation failed.** Select **Show Output** in the notification and check the error code in the **Floating Translation** channel. For a 404, check the endpoint and model name. Redact private hostnames and model names before sharing logs.
 - **Remote SSH.** Install the extension in local VS Code. Requests originate on your local computer, so `localhost` refers to that computer.
 
