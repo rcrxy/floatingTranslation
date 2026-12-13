@@ -40,6 +40,15 @@
    "main": "./dist/extension.js",
    "l10n": "./l10n",
    "contributes": {
+      "icons": {
+         "floating-translation": {
+            "description": "%extension.displayName%",
+            "default": {
+               "fontPath": "./resources/floating-translation-icon.woff",
+               "fontCharacter": "\\E001"
+            }
+         }
+      },
       "commands": [
          {
             "command": "floatingTranslation.trigger",
@@ -89,10 +98,6 @@
             "when": "editorHoverVisible && config.floating-translation.enableModifierDoubleTap && config.floating-translation.triggerModifier == meta"
          },
          {
-            "command": "floatingTranslation.toggleAutoTranslation",
-            "key": "ctrl+alt+shift+t"
-         },
-         {
             "command": "floatingTranslation.navigateSignature",
             "key": "up",
             "args": "previous",
@@ -109,6 +114,20 @@
          {
             "title": "Floating Translation",
             "properties": {
+               "floating-translation.autoTranslation": {
+                  "type": "boolean",
+                  "default": false,
+                  "scope": "application",
+                  "description": "%configuration.autoTranslation.description%",
+                  "order": -4
+               },
+               "floating-translation.translateOverloads": {
+                  "type": "boolean",
+                  "default": false,
+                  "scope": "application",
+                  "description": "%configuration.translateOverloads.description%",
+                  "order": -3
+               },
                "floating-translation.triggerModifier": {
                   "type": "string",
                   "enum": [

@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import type { TranslationTask } from "./@types/TranslationTask";
+import type { TranslationStatus } from "./TranslationStatus";
 import { AggregationTranslation, hasTranslatableContent } from "./AggregationTranslation";
 import type { OllamaLifecycle } from "./modules/OllamaLifecycle";
 import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
@@ -36,22 +37,63 @@ export class SignatureTranslation implements vscode.SignatureHelpProvider, vscod
       private readonly config: ConfigTool,
       private readonly cache: TranslationCache,
       private readonly ollama: OllamaLifecycle,
+      private readonly status: TranslationStatus,
    ) {}
 
    public setEnabled(enabled: boolean): void {
       this.dispose();
       if (!enabled) return;
-      const languages = ["typescript", "typescriptreact", "javascript", "javascriptreact", "csharp"];
+      const languages = ["typescript", "typescriptreact", "javascript", "javascriptreact"];
+      const registerCSharp = () => vscode.languages.registerSignatureHelpProvider({ language: "csharp", scheme: "*" }, this);
+      let csharp = registerCSharp();
+      let started = false;
+      let disposed = false;
+      // 冷启动时 Roslyn 可能后注册并先返回签名。单文件模式下初始化回调可能一直不完成。
+      const afterCSharpStartup = async () => {
+         if (started || vscode.window.activeTextEditor?.document.languageId !== "csharp") return;
+         started = true;
+         const extension = vscode.extensions.getExtension<{ initializationFinished?: () => Promise<void> }>(
+            "ms-dotnettools.csharp",
+         );
+         if (!extension) return;
+         let timer: ReturnType<typeof setTimeout> | undefined;
+         try {
+            const api = await extension.activate();
+            const ready = api?.initializationFinished?.();
+            if (!ready) return;
+            await Promise.race([
+               ready,
+               new Promise<void>((resolve) => {
+                  timer = setTimeout(resolve, 2000);
+               }),
+            ]);
+         } catch {
+            return;
+         } finally {
+            clearTimeout(timer);
+         }
+         if (disposed || this.last?.document.languageId === "csharp") return;
+         csharp.dispose();
+         csharp = registerCSharp();
+      };
       this.registration = vscode.Disposable.from(
          vscode.languages.registerSignatureHelpProvider(
             languages.map((language) => ({ language, scheme: "*" })),
             this,
          ),
-         vscode.window.onDidChangeActiveTextEditor(() => this.reset()),
+         vscode.window.onDidChangeActiveTextEditor(() => {
+            this.reset();
+            void afterCSharpStartup();
+         }),
+         new vscode.Disposable(() => {
+            disposed = true;
+            csharp.dispose();
+         }),
          vscode.commands.registerCommand("floatingTranslation.navigateSignature", (direction: string) =>
             this.navigate(direction),
          ),
       );
+      void afterCSharpStartup();
    }
 
    private setNavigation(enabled: boolean): void {
@@ -253,7 +295,7 @@ export class SignatureTranslation implements vscode.SignatureHelpProvider, vscod
             trace.mode = mode;
             trace.cache = "miss";
             trace.step("prepare");
-            task = AggregationTranslation(contents, this.config, this.ollama, trace);
+            task = this.status.track(AggregationTranslation(contents, this.config, this.ollama, trace));
             this.pending.set(cacheKey, task);
             void task.promise
                .then((result) => {

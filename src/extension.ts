@@ -4,6 +4,7 @@ import { output, outputChannelName } from "./Utils/output";
 import { TranslationCache } from "./Utils/TranslationCache";
 import { createModifierReader, loadWindowsKeyState } from "./Utils/ModifierState";
 import { SignatureTranslation } from "./SignatureTranslation";
+import { TranslationStatus } from "./TranslationStatus";
 import { registerHoverTranslation } from "./HoverTranslation";
 import { describeFailure } from "./Utils/TranslationFailure";
 import { OllamaLifecycle } from "./modules/OllamaLifecycle";
@@ -57,11 +58,17 @@ export function activate(context: vscode.ExtensionContext): void {
       configTool.getSelect("translationTool") === "ollama" ? configTool.getOllamaConfiguration() : undefined;
    let ollamaConfig = readOllama();
    ollama.configure(ollamaConfig, true);
-   const signatures = new SignatureTranslation(configTool, translationCache, ollama);
-   context.subscriptions.push(signatures);
-   const invalidateHover = registerHoverTranslation(context, configTool, translationCache, readModifier, ollama, (enabled) =>
-      signatures.setEnabled(enabled),
+   const status = new TranslationStatus();
+   const signatures = new SignatureTranslation(configTool, translationCache, ollama, status);
+   context.subscriptions.push(
+      status,
+      signatures,
+      status.onDidChange((option) => {
+         if (option === "signatures") signatures.setEnabled(status.translateOverloads);
+      }),
    );
+   const invalidateHover = registerHoverTranslation(context, configTool, translationCache, readModifier, ollama, status);
+   status.reloadOptions();
    const invalidateTranslations = () => {
       invalidateHover();
       signatures.reset();
@@ -243,6 +250,7 @@ export function activate(context: vscode.ExtensionContext): void {
    const configurationChangeSubscription = vscode.workspace.onDidChangeConfiguration((event) => {
       if (!event.affectsConfiguration("floating-translation")) return;
       const affects = (key: string) => event.affectsConfiguration("floating-translation." + key);
+      if (affects("autoTranslation") || affects("translateOverloads")) status.reloadOptions();
       const previous = ollamaConfig;
       if (affects("translationTool") || affects("ollamaConfiguration")) {
          ollamaConfig = readOllama();

@@ -9,10 +9,17 @@
    "Cache persistence failed: {error}": "缓存持久化失败：{error}",
    "Failed to trim translation cache: {error}": "整理翻译缓存失败：{error}",
    "No text requiring translation was detected": "未检测到需要翻译的文本",
-   "Toggle automatic translation": "切换自动翻译",
    "Refreshed parameter hints": "已刷新参数提示",
    "Auto translation": "自动翻译",
-   "Manual translation": "手动翻译",
+   "Hover documentation": "悬浮文档",
+   "Translate overloads": "翻译重载",
+   "Parameter hints": "函数及参数说明",
+   "Changes take effect immediately": "勾选即生效",
+   "Could not save translation settings": "无法保存翻译设置",
+   "On": "开",
+   "Off": "关",
+   "Show Output": "查看输出",
+   "Translation failed": "翻译失败",
    "Translating…": "正在翻译…",
    "Modifier key detection is unavailable: {error}": "辅助键检测不可用：{error}",
    "Failed to reopen Hover: {error}": "重新打开 Hover 失败：{error}",
@@ -118,6 +125,5 @@
    "Invalid response structure. Expected a JSON object": "响应结构无效，应为 JSON 对象",
    "Model status unknown: {reason}": "无法确认模型状态，原因是{reason}",
    "Could not read or analyze Hover content": "无法读取或分析悬浮内容",
-   "Hover lookup timed out or returned no result": "查询悬浮内容超时或未返回结果",
-   "Translation failed: {reason}. See the {outputChannel} output for details.": "翻译失败，{reason}。详情请查看“{outputChannel}”输出。"
+   "Hover lookup timed out or returned no result": "查询悬浮内容超时或未返回结果"
 }
