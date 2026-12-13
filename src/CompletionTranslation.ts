@@ -36,6 +36,7 @@ interface Session {
    version: number;
    position: vscode.Position;
    selected: vscode.SelectedCompletionInfo;
+   csharpList?: Thenable<vscode.CompletionList>;
    timer?: ReturnType<typeof setTimeout>;
    task?: TranslationTask;
    hover?: vscode.Hover;
@@ -114,18 +115,14 @@ export class CompletionTranslation implements vscode.Disposable {
 
    private select(editor: vscode.TextEditor, position: vscode.Position, selected?: vscode.SelectedCompletionInfo): void {
       const last = this.current;
-      if (
-         last &&
-         this.valid(last) &&
-         last.position.isEqual(position) &&
-         last.selected.text === selected?.text &&
-         last.selected.range.isEqual(selected.range)
-      ) {
+      const sameList = last && this.valid(last) && last.position.isEqual(position);
+      if (sameList && last.selected.text === selected?.text && last.selected.range.isEqual(selected.range)) {
          return;
       }
       this.reset();
       if (!selected?.text) return;
       const session: Session = { editor, version: editor.document.version, position, selected };
+      if (sameList) session.csharpList = last.csharpList;
       this.current = session;
       session.timer = setTimeout(() => {
          void this.translate(session).catch((error) => {
@@ -141,26 +138,32 @@ export class CompletionTranslation implements vscode.Disposable {
    private async translate(session: Session): Promise<void> {
       if (!this.valid(session)) return;
       const { editor, position, selected } = session;
-      const read = async (count: number) => {
-         const list = await vscode.commands.executeCommand<vscode.CompletionList>(
+      const query = (count: number) =>
+         vscode.commands.executeCommand<vscode.CompletionList>(
             "vscode.executeCompletionItemProvider",
             editor.document.uri,
             position,
             undefined,
             count,
          );
-         if (!this.valid(session) || !list) return;
-         const item = findCompletion(list.items, selected);
-         if (item) return { item, index: list.items.indexOf(item) };
-      };
-      let match = await read(0);
-      if (!match || !this.valid(session)) return;
-      const initial = match.item.documentation;
-      if (!(typeof initial === "string" ? initial : initial?.value)?.trim() && match.index < resolveLimit) {
-         match = await read(match.index + 1);
+      // Roslyn 需要原始列表缓存来延迟解析右侧文档。反复查询会淘汰它，
+      // 因此同一轮 C# 补全只查询一次，切换候选时也复用未完成的请求。
+      const csharp = editor.document.languageId === "csharp";
+      if (csharp) session.csharpList ??= query(resolveLimit);
+      const list = await (session.csharpList ?? query(0));
+      if (!this.valid(session) || !list) return;
+      let item = findCompletion(list.items, selected);
+      if (!item) return;
+      const initial = item.documentation;
+      if (!csharp && !(typeof initial === "string" ? initial : initial?.value)?.trim()) {
+         const index = list.items.indexOf(item);
+         if (index >= resolveLimit) return;
+         const resolved = await query(index + 1);
+         if (!this.valid(session) || !resolved) return;
+         item = findCompletion(resolved.items, selected);
+         if (!item) return;
       }
-      if (!match || !this.valid(session)) return;
-      const doc = match.item.documentation;
+      const doc = item.documentation;
       const text = typeof doc === "string" ? doc : doc?.value;
       if (!text?.trim()) return;
       const { contents, key } = new TranslatableContentAnalyzer([new vscode.Hover(text)]).invoke();
@@ -185,7 +188,7 @@ export class CompletionTranslation implements vscode.Disposable {
          void this.cache.set(cacheKey, translated).catch(this.logError);
       }
       if (!translated.trim() || translated.trim() === text.trim()) return;
-      const label = match.item.label;
+      const label = item.label;
       const markdown = new vscode.MarkdownString().appendText(typeof label === "string" ? label : label.label);
       markdown.appendMarkdown("\n\n" + translated);
       session.hover = new vscode.Hover(markdown, selected.range);
