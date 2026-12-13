@@ -4,11 +4,17 @@ import * as vscode from "vscode";
 import { TranslationFailure, aliyunFailure, serviceFailure } from "../Utils/TranslationFailure";
 import type { TranslationProvider } from "../@types/TranslationProvider";
 import type { AliyunTranslationOptions } from "../@types/TranslationProviderOptions";
-import { getConcurrentRequestCount, mapWithConcurrency, normalizePositiveInteger } from "../Utils/ConcurrentRequestExecutor";
+import {
+   getConcurrentRequestCount,
+   mapWithConcurrency,
+   normalizePositiveInteger,
+   RequestLimiter,
+} from "../Utils/ConcurrentRequestExecutor";
 
 /** 阿里云机器翻译通用版固定服务端点。 */
 const endpoint = "mt.cn-hangzhou.aliyuncs.com";
 const defaultConcurrency = 50;
+const limiter = new RequestLimiter();
 
 /** 调用阿里云机器翻译通用版的服务适配器。 */
 export class AliyunTranslation implements TranslationProvider {
@@ -102,7 +108,7 @@ export class AliyunTranslation implements TranslationProvider {
             return translatedText;
          },
          {
-            requestsPerSecond: this.concurrency,
+            limiter,
             signal: this.abortController.signal,
          },
       );

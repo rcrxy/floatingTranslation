@@ -10,7 +10,7 @@ import type {
    TriggerModifier,
 } from "../@types/TranslationConfiguration";
 import { normalizePositiveInteger } from "./ConcurrentRequestExecutor";
-import { defaultTranslationCacheCount } from "./TranslationCache";
+import { createTranslationCacheNamespace, defaultTranslationCacheCount } from "./TranslationCache";
 
 type CredentialName = "aliyunAccessKeyId" | "aliyunAccessKeySecret" | "baiduAppId" | "baiduAppKey" | "openAiCompatibleApiKey";
 type GeneralPlatformCredentialName = Exclude<CredentialName, "openAiCompatibleApiKey">;
@@ -133,6 +133,34 @@ export class ConfigTool {
          sourceLanguage,
          targetLanguage,
       };
+   }
+
+   public getCacheNamespace(translationMode: TranslationMode): string {
+      const translationTool = this.getSelect("translationTool");
+      const context = {
+         translationTool,
+         translationMode,
+         sourceLanguage: this.getSelect("sourceLanguage") || "auto",
+         targetLanguage: this.getSelect("targetLanguage") || vscode.env.language,
+      };
+      if (translationTool === "ollama") {
+         const { endpoint, model } = this.getOllamaConfiguration();
+         return createTranslationCacheNamespace({
+            ...context,
+            endpoint,
+            model,
+            ...this.getModelConfiguration(translationMode),
+         });
+      }
+      if (translationTool === "openaiCompatible") {
+         return createTranslationCacheNamespace({
+            ...context,
+            endpoint: this.getSelect("openAiCompatibleEndpoint"),
+            model: this.getSelect("openAiCompatibleModel"),
+            ...this.getModelConfiguration(translationMode),
+         });
+      }
+      return createTranslationCacheNamespace(context);
    }
 
    /** 直接读取普通用户设置，不对凭据字段执行存储路由。 */

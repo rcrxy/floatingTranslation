@@ -70,7 +70,7 @@ export function restoreTranslationPlaceholders(
          );
       }
 
-      restoredText = restoredText.replace(placeholder.token, placeholder.source);
+      restoredText = restoredText.replace(placeholder.token, () => placeholder.source);
    }
 
    if (missingPlaceholders.length > 0) {
@@ -108,7 +108,7 @@ export class TranslatableContentAnalyzer {
    /** 接收 executeHoverProvider 返回的全部 Hover 结果。 */
    public constructor(private readonly hovers: readonly vscode.Hover[]) {}
 
-   /** 分析所有 Hover，并生成可用于缓存判等的内容摘要。 */
+   /** 分析所有 Hover，并生成用于识别展示内容变化的摘要。 */
    public invoke(): TranslatableContentResult {
       const contents = this.hovers.map((hover) => this.transitionContent(hover));
       const sourceTexts = contents.map((content) => content.sourceText);
@@ -122,13 +122,13 @@ export class TranslatableContentAnalyzer {
    /** 分析单个 Hover，并为其中需要保护的内容分配唯一占位符。 */
    private transitionContent(hover: vscode.Hover): TranslatableContent {
       const sourceText = this.extractSourceText(hover);
-      const placeholderPrefix = this.createPlaceholderPrefix(sourceText);
-      // 同一 Hover 内共享计数器，确保跨段落的占位符也不重复。
-      let placeholderIndex = 0;
 
       return {
          value: this.extractValues(sourceText, (text) => {
             const placeholders: TranslationPlaceholder[] = [];
+            // 每个请求片段独立编号，避免其他段落影响占位符和缓存键。
+            const placeholderPrefix = this.createPlaceholderPrefix(text);
+            let placeholderIndex = 0;
             // 每次保护都同时登记 token 与原文，供翻译完成后严格恢复。
             const protect = (source: string): string => {
                const token = `{{${placeholderPrefix}:${placeholderIndex.toString().padStart(4, "0")}}}`;
@@ -355,24 +355,13 @@ export class TranslatableContentAnalyzer {
    }
 
    /**
-    * 为单个 Hover 生成确定的十位数字前缀。
-    * 若原文已包含相同占位符前缀，则增加 salt 重新计算以避免误替换用户内容。
+    * 为单个片段选择无冲突的十位数字前缀。
+    * 若原文已包含相同占位符前缀，则递增前缀以避免误替换用户内容。
     */
    private createPlaceholderPrefix(sourceText: string): string {
-      let salt = 0;
-      let prefix: string;
-
-      do {
-         prefix = createHash("sha256")
-            .update(`${salt}:${sourceText}`, "utf8")
-            .digest()
-            .readUInt32BE(0)
-            .toString()
-            .padStart(10, "0");
-         salt += 1;
-      } while (sourceText.includes(`{{${prefix}:`));
-
-      return prefix;
+      let prefix = 0;
+      while (sourceText.includes("{{" + String(prefix).padStart(10, "0") + ":")) prefix++;
+      return String(prefix).padStart(10, "0");
    }
 
    /** 为完整 Hover 内容生成稳定摘要，用于识别内容变化。 */

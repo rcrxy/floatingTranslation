@@ -28,16 +28,13 @@ type TranslationPlan = {
    readonly parts: readonly TranslationPlanPart[];
 };
 
-/**
- * 根据当前配置创建翻译服务，并翻译分析器输出的全部内容。
- * 服务所需配置在这里注入，底层模块不直接依赖 VS Code 配置 API。
- */
-export function AggregationTranslation(
-   contents: readonly TranslatableContent[],
+/** 只为未命中的请求单元创建服务，保留平台批处理和并发控制。 */
+export function translateBatch(
+   texts: readonly string[],
    configTool: ConfigTool,
    ollama: OllamaLifecycle,
    trace?: TranslationTrace,
-): TranslationTask {
+): TranslationTask<string[]> {
    let provider: TranslationProvider | undefined;
    let terminated = false;
    const terminate = (): void => {
@@ -48,7 +45,7 @@ export function AggregationTranslation(
 
    return { promise, terminate };
 
-   async function startTranslation(): Promise<string> {
+   async function startTranslation(): Promise<string[]> {
       // Ollama 无需读取其他服务的配置和 SecretStorage。
       if (configTool.getSelect("translationTool") === "ollama") {
          const config = configTool.getOllamaConfiguration();
@@ -61,10 +58,9 @@ export function AggregationTranslation(
             customPrompt,
          );
          provider = new OllamaTranslation(ollama, prompt, parameters, trace);
-         return translateContents(
-            contents,
+         return invokeTranslation(
+            texts,
             createTranslationInvoker(provider, trace, normalizeBase(config.endpoint), config.model),
-            mode,
          );
       }
 
@@ -89,7 +85,7 @@ export function AggregationTranslation(
             });
             provider = aliyun;
 
-            return translateContents(contents, createTranslationInvoker(aliyun, trace), configuration.translationMode);
+            return invokeTranslation(texts, createTranslationInvoker(aliyun, trace));
          }
          case "baidu": {
             const baidu = new BaiduTranslation({
@@ -101,7 +97,7 @@ export function AggregationTranslation(
             });
             provider = baidu;
 
-            return translateContents(contents, createTranslationInvoker(baidu, trace), configuration.translationMode);
+            return invokeTranslation(texts, createTranslationInvoker(baidu, trace));
          }
          case "openaiCompatible": {
             const openAiCompatible = new OpenAiCompatibleTranslation({
@@ -115,15 +111,14 @@ export function AggregationTranslation(
             });
             provider = openAiCompatible;
 
-            return translateContents(
-               contents,
+            return invokeTranslation(
+               texts,
                createTranslationInvoker(
                   openAiCompatible,
                   trace,
                   configuration.openAiCompatibleEndpoint,
                   configuration.openAiCompatibleModel,
                ),
-               configuration.translationMode,
             );
          }
          default:
@@ -157,41 +152,53 @@ export async function translateContents(
    translate: TranslationInvoker,
    mode: TranslationMode = defaultTranslationMode,
 ): Promise<string> {
-   switch (mode) {
-      case "fullText":
-         return translateFullText(contents, translate);
-      case "codeBlocks":
-         return translateWithCodeBlockProtection(contents, translate);
-      case "remotePlaceholders":
-         return translateWithRemotePlaceholders(contents, translate);
-      case "localPlaceholders":
-         return translateWithLocalPlaceholders(contents, translate);
-   }
+   const plan = prepareTranslation(contents, mode);
+   return plan.restore(await invokeTranslation(plan.texts, translate));
 }
 
-/** 判断指定尺度下是否至少存在一段会发送给翻译服务的内容。 */
+export interface PreparedTranslation {
+   readonly texts: readonly string[];
+   readonly restore: (results: readonly string[]) => string;
+}
+
 export function hasTranslatableContent(contents: readonly TranslatableContent[], mode: TranslationMode): boolean {
+   return prepareTranslation(contents, mode).texts.length > 0;
+}
+
+/** 发送和缓存使用相同的片段，代码、空白和占位符映射只属于本次展示。 */
+export function prepareTranslation(contents: readonly TranslatableContent[], mode: TranslationMode): PreparedTranslation {
+   const texts: string[] = [];
    switch (mode) {
       case "fullText":
-         return contents.some((content) => Boolean(content.sourceText.trim()));
+         return {
+            texts: contents.map((c) => c.sourceText).filter((text) => text.trim()),
+            restore: (results) => results.join("\n\n"),
+         };
       case "codeBlocks": {
-         const sourceTexts: string[] = [];
-
-         contents.forEach((content) => createCodeBlockProtectionPlan(content.sourceText, sourceTexts));
-         return sourceTexts.length > 0;
+         const plans = contents.map((c) => createCodeBlockProtectionPlan(c.sourceText, texts));
+         return { texts, restore: (results) => plans.map((plan) => restoreTranslationPlan(plan, results)).join("\n\n") };
       }
       case "remotePlaceholders":
-      case "localPlaceholders":
-         return contents.some((content) => content.value.some((value) => value.isTranslatable));
+         return {
+            texts: contents.flatMap((c) => c.value.filter((v) => v.isTranslatable).map((v) => v.text)),
+            restore: (results) =>
+               restoreStructuredContents(contents, results, (value, translated) =>
+                  restoreTranslationPlaceholders(value.text, translated, value.placeholders),
+               ),
+         };
+      case "localPlaceholders": {
+         const plans = contents.flatMap((c) =>
+            c.value.filter((v) => v.isTranslatable).map((v) => createTranslationPlan(v.text, v.placeholders, texts)),
+         );
+         return {
+            texts,
+            restore: (results) =>
+               restoreStructuredContents(contents, plans, (value, plan) =>
+                  restoreTranslationPlaceholders(value.text, restoreTranslationPlan(plan, results), value.placeholders),
+               ),
+         };
+      }
    }
-}
-
-/** 将每个 Hover 的原始 Markdown 整体发送给翻译服务，不保护任何结构。 */
-async function translateFullText(contents: readonly TranslatableContent[], translate: TranslationInvoker): Promise<string> {
-   const sourceTexts = contents.map((content) => content.sourceText).filter((sourceText) => sourceText.trim());
-   const translatedTexts = await invokeTranslation(sourceTexts, translate);
-
-   return translatedTexts.join("\n\n");
 }
 
 /** 扫描原始 Markdown，把围栏代码和缩进代码登记为不发送的字面片段。 */
@@ -244,54 +251,6 @@ function createCodeBlockProtectionPlan(sourceText: string, sourceTexts: string[]
 
    flushTranslatableText();
    return { parts };
-}
-
-/** 只把围栏代码块和缩进代码保留在本地，其余原始 Markdown 按位置翻译。 */
-async function translateWithCodeBlockProtection(
-   contents: readonly TranslatableContent[],
-   translate: TranslationInvoker,
-): Promise<string> {
-   const sourceTexts: string[] = [];
-   const plans = contents.map((content) => createCodeBlockProtectionPlan(content.sourceText, sourceTexts));
-   const translatedTexts = await invokeTranslation(sourceTexts, translate);
-
-   return plans.map((plan) => restoreTranslationPlan(plan, translatedTexts)).join("\n\n");
-}
-
-/** 使用原方案：占位符随文本发送给平台，平台必须将 token 完整回传。 */
-async function translateWithRemotePlaceholders(
-   contents: readonly TranslatableContent[],
-   translate: TranslationInvoker,
-): Promise<string> {
-   const sourceTexts = contents.flatMap((content) =>
-      content.value.filter((value) => value.isTranslatable).map((value) => value.text),
-   );
-   const translatedTexts = await invokeTranslation(sourceTexts, translate);
-
-   return restoreStructuredContents(contents, translatedTexts, (value, translatedText) =>
-      restoreTranslationPlaceholders(value.text, translatedText, value.placeholders),
-   );
-}
-
-/** 占位符保留在本地，只把 token 之间的自然语言发送给平台。 */
-async function translateWithLocalPlaceholders(
-   contents: readonly TranslatableContent[],
-   translate: TranslationInvoker,
-): Promise<string> {
-   const sourceTexts: string[] = [];
-   const translationPlans = contents.flatMap((content) =>
-      content.value
-         .filter((value) => value.isTranslatable)
-         .map((value) => createTranslationPlan(value.text, value.placeholders, sourceTexts)),
-   );
-
-   const translatedTexts = await invokeTranslation(sourceTexts, translate);
-
-   return restoreStructuredContents(contents, translationPlans, (value, plan) => {
-      const translatedText = restoreTranslationPlan(plan, translatedTexts);
-
-      return restoreTranslationPlaceholders(value.text, translatedText, value.placeholders);
-   });
 }
 
 /** 调用平台并统一校验批量响应数量。 */

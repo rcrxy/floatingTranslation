@@ -3,6 +3,11 @@ import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
 import { output, outputChannelName } from "./Utils/output";
 import { TranslationCache } from "./Utils/TranslationCache";
 import { createModifierReader, loadWindowsKeyState } from "./Utils/ModifierState";
+import { translateBatch } from "./AggregationTranslation";
+import { TranslationService } from "./TranslationService";
+import { CompletionTranslation } from "./CompletionTranslation";
+import { SignatureTranslation } from "./SignatureTranslation";
+import { TranslationStatus } from "./TranslationStatus";
 import { registerHoverTranslation } from "./HoverTranslation";
 import { describeFailure } from "./Utils/TranslationFailure";
 import { OllamaLifecycle } from "./modules/OllamaLifecycle";
@@ -56,7 +61,38 @@ export function activate(context: vscode.ExtensionContext): void {
       configTool.getSelect("translationTool") === "ollama" ? configTool.getOllamaConfiguration() : undefined;
    let ollamaConfig = readOllama();
    ollama.configure(ollamaConfig, true);
-   const invalidateHover = registerHoverTranslation(context, configTool, translationCache, readModifier, ollama);
+   const status = new TranslationStatus();
+   const translations = new TranslationService(
+      translationCache,
+      (mode) => configTool.getCacheNamespace(mode),
+      (texts, trace) => status.track(translateBatch(texts, configTool, ollama, trace)),
+   );
+   const completions = new CompletionTranslation(configTool, translations);
+   const signatures = new SignatureTranslation(configTool, translations);
+   context.subscriptions.push(
+      status,
+      signatures,
+      completions,
+      status.onDidChange((option) => {
+         if (option === "completions") completions.setEnabled(status.translateCompletions);
+         if (option === "signatures") signatures.setEnabled(status.translateOverloads);
+      }),
+   );
+   const invalidateHover = registerHoverTranslation(
+      context,
+      configTool,
+      translations,
+      readModifier,
+      ollama,
+      status,
+      completions,
+   );
+   status.reloadOptions();
+   const invalidateTranslations = () => {
+      invalidateHover();
+      signatures.reset();
+      completions.reset();
+   };
 
    // 输入框只负责收集凭据，实际存储位置由 ConfigTool 根据用户设置决定。
    const configureCredentialsCommand = vscode.commands.registerCommand("floatingTranslation.configureCredentials", async () => {
@@ -214,7 +250,7 @@ export function activate(context: vscode.ExtensionContext): void {
    });
 
    const clearWorkspaceCacheCommand = vscode.commands.registerCommand("floatingTranslation.clearWorkspaceCache", async () => {
-      invalidateHover();
+      invalidateTranslations();
 
       const persisted = await translationCache.clear();
 
@@ -234,6 +270,8 @@ export function activate(context: vscode.ExtensionContext): void {
    const configurationChangeSubscription = vscode.workspace.onDidChangeConfiguration((event) => {
       if (!event.affectsConfiguration("floating-translation")) return;
       const affects = (key: string) => event.affectsConfiguration("floating-translation." + key);
+      if (affects("autoTranslation") || affects("translateOverloads") || affects("translateCompletions"))
+         status.reloadOptions();
       const previous = ollamaConfig;
       if (affects("translationTool") || affects("ollamaConfiguration")) {
          ollamaConfig = readOllama();
@@ -261,7 +299,7 @@ export function activate(context: vscode.ExtensionContext): void {
             "credentialStorage",
          ].some(affects)
       ) {
-         invalidateHover();
+         invalidateTranslations();
       }
 
       if (event.affectsConfiguration("floating-translation.maxCacheCount")) {
@@ -275,7 +313,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
    });
    const secretChangeSubscription = context.secrets.onDidChange(() => {
-      invalidateHover();
+      invalidateTranslations();
    });
 
    context.subscriptions.push(

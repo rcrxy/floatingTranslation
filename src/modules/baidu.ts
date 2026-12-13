@@ -3,12 +3,18 @@ import * as vscode from "vscode";
 import { TranslationFailure, requestJson } from "../Utils/TranslationFailure";
 import type { TranslationProvider } from "../@types/TranslationProvider";
 import type { BaiduTranslationOptions } from "../@types/TranslationProviderOptions";
-import { getConcurrentRequestCount, mapWithConcurrency, normalizePositiveInteger } from "../Utils/ConcurrentRequestExecutor";
+import {
+   getConcurrentRequestCount,
+   mapWithConcurrency,
+   normalizePositiveInteger,
+   RequestLimiter,
+} from "../Utils/ConcurrentRequestExecutor";
 
 /** 百度通用文本翻译 API 固定地址。 */
 const endpoint = "https://fanyi-api.baidu.com/api/trans/vip/translate";
 const requestTimeoutMilliseconds = 15_000;
 const defaultConcurrency = 50;
+const limiter = new RequestLimiter();
 
 interface BaiduTranslationResult {
    readonly src?: string;
@@ -64,7 +70,7 @@ export class BaiduTranslation implements TranslationProvider {
       }
 
       return mapWithConcurrency(texts, this.concurrency, (text, signal) => this.translate(text, signal), {
-         requestsPerSecond: this.concurrency,
+         limiter,
          signal: this.abortController.signal,
       });
    }

@@ -2,8 +2,8 @@ import * as assert from "node:assert/strict";
 import { setImmediate as flush } from "node:timers/promises";
 import { OllamaLifecycle } from "../modules/OllamaLifecycle";
 import { OllamaTranslation } from "../modules/ollama";
-import { createTranslationCacheKey } from "../Utils/TranslationCache";
-import { AggregationTranslation } from "../AggregationTranslation";
+import { createTranslationCacheNamespace } from "../Utils/TranslationCache";
+import { translateBatch, translateContents } from "../AggregationTranslation";
 import type { ConfigTool } from "../Utils/ConfigTool";
 
 const customPrompt = "Only translate.";
@@ -258,7 +258,6 @@ suite("Ollama", () => {
 
    test("缓存隔离服务、地址、模型和提示词，忽略生命周期设置", () => {
       const base = {
-         contentKey: "key",
          translationTool: "ollama",
          translationMode: "codeBlocks",
          sourceLanguage: "en",
@@ -266,13 +265,13 @@ suite("Ollama", () => {
          ...config,
          customPrompt,
       } as const;
-      const key = createTranslationCacheKey(base);
+      const key = createTranslationCacheNamespace(base);
       const toggled = { ...config, keepAlive: false, warmupOnStartup: true };
-      assert.equal(key, createTranslationCacheKey({ ...base, ...toggled }));
+      assert.equal(key, createTranslationCacheNamespace({ ...base, ...toggled }));
       for (const field of ["endpoint", "model", "customPrompt"]) {
-         assert.notEqual(key, createTranslationCacheKey({ ...base, [field]: "different" }));
+         assert.notEqual(key, createTranslationCacheNamespace({ ...base, [field]: "different" }));
       }
-      assert.notEqual(key, createTranslationCacheKey({ ...base, translationTool: "openaiCompatible" }));
+      assert.notEqual(key, createTranslationCacheNamespace({ ...base, translationTool: "openaiCompatible" }));
    });
 
    test("续期失败后只安排一次重试，切换地址后旧任务不再运行", async () => {
@@ -388,7 +387,10 @@ suite("Ollama", () => {
          }),
       } as unknown as ConfigTool;
       const sourceText = "Text\n\n```ts\nconst x = 1;\n```";
-      const result = await AggregationTranslation([{ sourceText, value: [] }], tool, manager).promise;
+      const result = await translateContents(
+         [{ sourceText, value: [] }],
+         (texts) => translateBatch(texts, tool, manager).promise,
+      );
       assert.match(result, /译文/);
       assert.match(result, /const x = 1;/);
       assert.doesNotMatch(JSON.stringify(calls), /const x/);

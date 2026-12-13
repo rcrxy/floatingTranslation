@@ -1,24 +1,24 @@
 import * as vscode from "vscode";
-import type { TranslationMode, TriggerModifier } from "./@types/TranslationConfiguration";
+import type { CompletionTranslation } from "./CompletionTranslation";
+import type { TriggerModifier } from "./@types/TranslationConfiguration";
 import type { TranslatableContent } from "./@types/TranslatableContent";
 import type { ModelLoad, OllamaLifecycle } from "./modules/OllamaLifecycle";
-import { AggregationTranslation, hasTranslatableContent } from "./AggregationTranslation";
+import type { TranslationRequestPlan, TranslationService } from "./TranslationService";
 import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
 import { TranslationTrace } from "./Utils/TranslationTrace";
 import { describeFailure } from "./Utils/TranslationFailure";
-import { output, outputChannelName } from "./Utils/output";
-import { createTranslationCacheKey, TranslationCache } from "./Utils/TranslationCache";
+import { output } from "./Utils/output";
+import type { TranslationStatus } from "./TranslationStatus";
 import { TranslatableContentAnalyzer } from "./Utils/TranslatableContentAnalyzer";
 
 const triggerCommandId = "floatingTranslation.trigger";
-const toggleCommandId = "floatingTranslation.toggleAutoTranslation";
 // 限制查询其他 Hover Provider 的等待时间。
 const hoverSourceReadTimeout = 60_000;
 
 interface HoverSource {
    readonly contents: readonly TranslatableContent[];
    readonly contentKey: string;
-   readonly cacheKey: string;
+   readonly plan: TranslationRequestPlan;
 }
 
 interface HoverSession {
@@ -54,9 +54,11 @@ interface ReopeningHover {
 export function registerHoverTranslation(
    context: vscode.ExtensionContext,
    configTool: ConfigTool,
-   cache: TranslationCache,
+   translations: TranslationService,
    isModifierPressed: (modifier: TriggerModifier) => boolean,
    ollama: OllamaLifecycle,
+   status: TranslationStatus,
+   completions: CompletionTranslation,
 ): () => void {
    const sourceReads = new Set<string>();
    const extensionLifetime = new AbortController();
@@ -65,26 +67,13 @@ export function registerHoverTranslation(
    let reopening: ReopeningHover | undefined;
    let nextRequestId = 0;
    let configurationRevision = 0;
-   let automatic = false;
-
-   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right);
-   status.name = vscode.l10n.t("Floating Translation");
-   status.command = toggleCommandId;
-   updateStatus();
-   status.show();
 
    context.subscriptions.push(
-      status,
       ollama.onDidStartLoading(showModelLoad),
       vscode.languages.registerHoverProvider({ scheme: "*" }, { provideHover: provideTranslation }),
       vscode.commands.registerCommand(triggerCommandId, triggerTranslation),
-      vscode.commands.registerCommand(toggleCommandId, () => {
-         automatic = !automatic;
-         if (!automatic && currentRequest?.automatic && currentRequest.pending) {
-            cancelRequest();
-         } else {
-            updateStatus();
-         }
+      status.onDidChange((option) => {
+         if (option === "hover" && !status.automatic && currentRequest?.automatic && currentRequest.pending) cancelRequest();
       }),
       vscode.window.onDidChangeActiveTextEditor(resetHover),
       vscode.workspace.onDidChangeTextDocument((event) => {
@@ -164,12 +153,13 @@ export function registerHoverTranslation(
          const analysis = new TranslatableContentAnalyzer(hovers).invoke();
          const mode = normalizeTranslationMode(configTool.getSelect("translationMode"));
          if (currentRequest && currentRequest.contentKey !== analysis.key) cancelRequest();
-         if (!hasTranslatableContent(analysis.contents, mode)) return;
+         const plan = translations.prepare(analysis.contents, mode);
+         if (!plan) return;
 
          return {
             contents: analysis.contents,
             contentKey: analysis.key,
-            cacheKey: getCacheKey(analysis.key, mode),
+            plan,
          };
       } catch {
          if (extensionLifetime.signal.aborted) return;
@@ -184,6 +174,11 @@ export function registerHoverTranslation(
       position: vscode.Position,
       token: vscode.CancellationToken,
    ): Promise<vscode.Hover | undefined> {
+      const completion = completions.hoverAt(document, position);
+      if (completion) {
+         resetHover();
+         return completion;
+      }
       const session = getSession(document, position, token);
       if (!session) return;
       const modifierWasPressed = isModifierPressed(configTool.getTriggerModifier());
@@ -199,7 +194,7 @@ export function registerHoverTranslation(
 
          trace.mode = normalizeTranslationMode(configTool.getSelect("translationMode"));
          trace.step("cache");
-         const cached = await waitForHover(cache.get(source.cacheKey), session.lifetime.signal, token);
+         const cached = translations.cached(source.plan);
          if (!canAppend(session)) return;
 
          let request = matchingRequest(session, source);
@@ -208,9 +203,10 @@ export function registerHoverTranslation(
          if (!request) {
             if (cached !== undefined) {
                output.appendLine(trace.summary("hit"));
+               if (cached === source.contents.map((c) => c.sourceText).join("\n\n")) return;
                return createTranslationHover(cached);
             }
-            if (!modifierWasPressed && !automatic) return;
+            if (!modifierWasPressed && !status.automatic) return;
             trace.cache = "miss";
             request = startTranslation(session, source, !modifierWasPressed, trace);
          }
@@ -235,9 +231,6 @@ export function registerHoverTranslation(
 
       let request = matchingRequest(session, source);
       if (!request?.pending) {
-         void cache
-            .delete(source.cacheKey)
-            .catch((error) => logError("Failed to delete translation cache entry: {error}", error));
          const trace = new TranslationTrace(configTool.getSelect("translationTool"));
          trace.mode = normalizeTranslationMode(configTool.getSelect("translationMode"));
          trace.cache = "refresh";
@@ -308,7 +301,7 @@ export function registerHoverTranslation(
       const id = ++nextRequestId;
       const cancellation = new AbortController();
       trace.step("prepare");
-      const task = AggregationTranslation(source.contents, configTool, ollama, trace);
+      const task = translations.start(source.plan, trace);
       const request: TranslationRequest = {
          id,
          key: session.key,
@@ -324,7 +317,6 @@ export function registerHoverTranslation(
       };
       currentRequest = request;
       showModelLoad(ollama.loading);
-      updateStatus();
       return request;
 
       async function finishTranslation(): Promise<string | undefined> {
@@ -344,27 +336,15 @@ export function registerHoverTranslation(
                return;
             }
 
-            void cache
-               .set(source.cacheKey, translated)
-               .catch((error) => logError("Failed to write translation cache: {error}", error));
             outcome = "success";
             return translated;
          } catch (error) {
             if (currentRequest?.id !== id) return;
             outcome = "failed";
             failure = describeFailure(error);
-            if (!request.automatic) {
-               void vscode.window.showErrorMessage(
-                  vscode.l10n.t("Translation failed: {reason}. See the {outputChannel} output for details.", {
-                     reason: failure,
-                     outputChannel: outputChannelName,
-                  }),
-               );
-            }
          } finally {
             request.pending = false;
             if (!extensionLifetime.signal.aborted) output.appendLine(trace.summary(outcome, failure));
-            if (currentRequest === request) updateStatus();
          }
       }
    }
@@ -399,57 +379,13 @@ export function registerHoverTranslation(
       const request = currentRequest;
       currentRequest = undefined;
       reopening = undefined;
-      if (request?.pending) {
-         request.cancel();
-         updateStatus();
-      }
+      if (request?.pending) request.cancel();
    }
 
    function resetHover(): void {
       currentHover?.lifetime.abort();
       currentHover = undefined;
       cancelRequest();
-   }
-
-   function updateStatus(): void {
-      const mode = automatic ? vscode.l10n.t("Auto translation") : vscode.l10n.t("Manual translation");
-      const toggleHint = vscode.l10n.t("Toggle automatic Hover translation");
-      if (currentRequest?.pending) {
-         status.text = `$(loading~spin) ${vscode.l10n.t("Translating…")}`;
-         status.tooltip = `${mode}\n${toggleHint}`;
-      } else {
-         status.text = `$(globe) ${mode}`;
-         status.tooltip = toggleHint;
-      }
-   }
-
-   function getCacheKey(contentKey: string, translationMode: TranslationMode): string {
-      const translationTool = configTool.getSelect("translationTool");
-      const context = {
-         contentKey,
-         translationTool,
-         translationMode,
-         sourceLanguage: configTool.getSelect("sourceLanguage") || "auto",
-         targetLanguage: configTool.getSelect("targetLanguage") || vscode.env.language,
-      };
-      if (translationTool === "ollama") {
-         const { endpoint, model } = configTool.getOllamaConfiguration();
-         return createTranslationCacheKey({
-            ...context,
-            endpoint,
-            model,
-            ...configTool.getModelConfiguration(translationMode),
-         });
-      }
-      if (translationTool === "openaiCompatible") {
-         return createTranslationCacheKey({
-            ...context,
-            endpoint: configTool.getSelect("openAiCompatibleEndpoint"),
-            model: configTool.getSelect("openAiCompatibleModel"),
-            ...configTool.getModelConfiguration(translationMode),
-         });
-      }
-      return createTranslationCacheKey(context);
    }
 }
 
