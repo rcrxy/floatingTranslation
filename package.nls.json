@@ -8,6 +8,7 @@
    "command.clearWorkspaceCache.title": "Floating Translation: Clear Workspace Cache",
    "configuration.title": "Floating Translation",
    "configuration.autoTranslation.description": "Automatically translate Hover documentation. Uncached text is sent to the selected translation service.",
+   "configuration.translateCompletions.description": "Automatically show the selected completion’s translated documentation in a Hover. Requires editor inline suggestions. Uncached documentation is sent to the selected translation service.",
    "configuration.translateOverloads.description": "Automatically translate documentation for the current overload and active parameter in parameter hints, independently of Hover translation. Uncached text is sent to the selected translation service.",
    "configuration.triggerModifier.description": "Choose the modifier to hold while hovering (Windows only) or double-tap to translate. On Windows, `meta` is the Windows key.",
    "configuration.enableModifierDoubleTap.description": "Double-tap the selected modifier while a Hover is visible to translate. Disabling this leaves hold-to-translate and `Ctrl+Alt+T` available.",

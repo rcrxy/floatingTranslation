@@ -114,6 +114,13 @@
          {
             "title": "Floating Translation",
             "properties": {
+               "floating-translation.translateCompletions": {
+                  "type": "boolean",
+                  "default": false,
+                  "scope": "application",
+                  "description": "%configuration.translateCompletions.description%",
+                  "order": -5
+               },
                "floating-translation.autoTranslation": {
                   "type": "boolean",
                   "default": false,

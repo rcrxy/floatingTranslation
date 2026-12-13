@@ -3,6 +3,7 @@ import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
 import { output, outputChannelName } from "./Utils/output";
 import { TranslationCache } from "./Utils/TranslationCache";
 import { createModifierReader, loadWindowsKeyState } from "./Utils/ModifierState";
+import { CompletionTranslation } from "./CompletionTranslation";
 import { SignatureTranslation } from "./SignatureTranslation";
 import { TranslationStatus } from "./TranslationStatus";
 import { registerHoverTranslation } from "./HoverTranslation";
@@ -59,19 +60,31 @@ export function activate(context: vscode.ExtensionContext): void {
    let ollamaConfig = readOllama();
    ollama.configure(ollamaConfig, true);
    const status = new TranslationStatus();
+   const completions = new CompletionTranslation(configTool, translationCache, ollama, status);
    const signatures = new SignatureTranslation(configTool, translationCache, ollama, status);
    context.subscriptions.push(
       status,
       signatures,
+      completions,
       status.onDidChange((option) => {
+         if (option === "completions") completions.setEnabled(status.translateCompletions);
          if (option === "signatures") signatures.setEnabled(status.translateOverloads);
       }),
    );
-   const invalidateHover = registerHoverTranslation(context, configTool, translationCache, readModifier, ollama, status);
+   const invalidateHover = registerHoverTranslation(
+      context,
+      configTool,
+      translationCache,
+      readModifier,
+      ollama,
+      status,
+      completions,
+   );
    status.reloadOptions();
    const invalidateTranslations = () => {
       invalidateHover();
       signatures.reset();
+      completions.reset();
    };
 
    // 输入框只负责收集凭据，实际存储位置由 ConfigTool 根据用户设置决定。
@@ -250,7 +263,8 @@ export function activate(context: vscode.ExtensionContext): void {
    const configurationChangeSubscription = vscode.workspace.onDidChangeConfiguration((event) => {
       if (!event.affectsConfiguration("floating-translation")) return;
       const affects = (key: string) => event.affectsConfiguration("floating-translation." + key);
-      if (affects("autoTranslation") || affects("translateOverloads")) status.reloadOptions();
+      if (affects("autoTranslation") || affects("translateOverloads") || affects("translateCompletions"))
+         status.reloadOptions();
       const previous = ollamaConfig;
       if (affects("translationTool") || affects("ollamaConfiguration")) {
          ollamaConfig = readOllama();

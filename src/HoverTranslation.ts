@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import type { CompletionTranslation } from "./CompletionTranslation";
 import type { TriggerModifier } from "./@types/TranslationConfiguration";
 import type { TranslatableContent } from "./@types/TranslatableContent";
 import type { ModelLoad, OllamaLifecycle } from "./modules/OllamaLifecycle";
@@ -58,6 +59,7 @@ export function registerHoverTranslation(
    isModifierPressed: (modifier: TriggerModifier) => boolean,
    ollama: OllamaLifecycle,
    status: TranslationStatus,
+   completions: CompletionTranslation,
 ): () => void {
    const sourceReads = new Set<string>();
    const extensionLifetime = new AbortController();
@@ -172,6 +174,11 @@ export function registerHoverTranslation(
       position: vscode.Position,
       token: vscode.CancellationToken,
    ): Promise<vscode.Hover | undefined> {
+      const completion = completions.hoverAt(document, position);
+      if (completion) {
+         resetHover();
+         return completion;
+      }
       const session = getSession(document, position, token);
       if (!session) return;
       const modifierWasPressed = isModifierPressed(configTool.getTriggerModifier());

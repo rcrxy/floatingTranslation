@@ -12,6 +12,8 @@
    "Refreshed parameter hints": "已刷新参数提示",
    "Auto translation": "自动翻译",
    "Hover documentation": "悬浮文档",
+   "Translate completions": "翻译补全项",
+   "IntelliSense documentation": "智能感知文档",
    "Translate overloads": "翻译重载",
    "Parameter hints": "函数及参数说明",
    "Changes take effect immediately": "勾选即生效",
