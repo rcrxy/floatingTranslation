@@ -1,20 +1,18 @@
 import * as vscode from "vscode";
 import type { TranslationTask } from "./@types/TranslationTask";
-import { AggregationTranslation, hasTranslatableContent } from "./AggregationTranslation";
-import type { OllamaLifecycle } from "./modules/OllamaLifecycle";
-import type { TranslationStatus } from "./TranslationStatus";
+import type { TranslationService } from "./TranslationService";
+import { createCSharpResolver, type CompletionDocument } from "./Utils/CSharpCompletions";
 import { type ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
 import { output } from "./Utils/output";
 import { TranslatableContentAnalyzer } from "./Utils/TranslatableContentAnalyzer";
-import type { TranslationCache } from "./Utils/TranslationCache";
 import { describeFailure } from "./Utils/TranslationFailure";
 import { TranslationTrace } from "./Utils/TranslationTrace";
 
 // 命令只能解析列表前 N 项，限制一次停留触发的语言服务请求数。
 const resolveLimit = 32;
 
-export function findCompletion(items: readonly vscode.CompletionItem[], selected: vscode.SelectedCompletionInfo) {
-   let match: vscode.CompletionItem | undefined;
+export function findCompletions(items: readonly vscode.CompletionItem[], selected: vscode.SelectedCompletionInfo) {
+   const matches: vscode.CompletionItem[] = [];
    for (const item of items) {
       const label = typeof item.label === "string" ? item.label : item.label.label;
       const insert = item.textEdit?.newText ?? item.insertText ?? label;
@@ -24,11 +22,28 @@ export function findCompletion(items: readonly vscode.CompletionItem[], selected
          const ranges = "inserting" in range ? [range.inserting, range.replacing] : [range];
          if (!ranges.some((candidate) => candidate.isEqual(selected.range))) continue;
       }
-      // 同一插入文本和范围无法区分不同来源的候选。
-      if (match) return;
-      match = item;
+      matches.push(item);
    }
-   return match;
+   return matches;
+}
+
+export function groupDocuments(documents: readonly CompletionDocument[], csharp: boolean) {
+   const groups = new Map<string, Set<string>>();
+   for (const { label, text } of documents) {
+      // 只分离 Roslyn 生成的开头签名，正文中的示例代码仍交给翻译模式处理。
+      const signature = csharp ? /^\x60{3}csharp\r?\n([^\r\n]+)\r?\n\x60{3}(?:\r?\n|$)/.exec(text) : null;
+      const body = signature ? text.slice(signature[0].length).replace(/^(?:[ \t]*\r?\n)+/, "") : text;
+      if (!body.trim()) continue;
+      const labels = groups.get(body) ?? new Set<string>();
+      labels.add(documents.length > 1 && signature ? signature[1] : label);
+      groups.set(body, labels);
+   }
+   return groups;
+}
+
+interface CompletionSource {
+   resolver?: ReturnType<typeof createCSharpResolver>;
+   fallback?: Thenable<vscode.CompletionList>;
 }
 
 interface Session {
@@ -36,9 +51,9 @@ interface Session {
    version: number;
    position: vscode.Position;
    selected: vscode.SelectedCompletionInfo;
-   csharpList?: Thenable<vscode.CompletionList>;
+   source: CompletionSource;
    timer?: ReturnType<typeof setTimeout>;
-   task?: TranslationTask;
+   tasks: Set<TranslationTask>;
    hover?: vscode.Hover;
 }
 
@@ -49,9 +64,7 @@ export class CompletionTranslation implements vscode.Disposable {
 
    public constructor(
       private readonly config: ConfigTool,
-      private readonly cache: TranslationCache,
-      private readonly ollama: OllamaLifecycle,
-      private readonly status: TranslationStatus,
+      private readonly translations: TranslationService,
    ) {}
 
    public setEnabled(enabled: boolean): void {
@@ -86,13 +99,20 @@ export class CompletionTranslation implements vscode.Disposable {
    }
 
    public reset(): void {
+      this.current?.source.resolver?.dispose();
+      this.clearSelection();
+   }
+
+   private clearSelection(): void {
       const session = this.current;
       if (!session) return;
       this.current = undefined;
       clearTimeout(session.timer);
-      session.task?.terminate();
+      for (const task of session.tasks) task.terminate();
       if (session.hover && session.editor === vscode.window.activeTextEditor) {
-         void vscode.commands.executeCommand("editor.action.hideHover").then(undefined, this.logError);
+         void vscode.commands.executeCommand("editor.action.hideHover").then(undefined, (error) => {
+            if (this.registration && !(error instanceof vscode.CancellationError)) this.logError(error);
+         });
       }
    }
 
@@ -119,10 +139,17 @@ export class CompletionTranslation implements vscode.Disposable {
       if (sameList && last.selected.text === selected?.text && last.selected.range.isEqual(selected.range)) {
          return;
       }
-      this.reset();
-      if (!selected?.text) return;
-      const session: Session = { editor, version: editor.document.version, position, selected };
-      if (sameList) session.csharpList = last.csharpList;
+      if (!selected?.text) return this.reset();
+      if (sameList) this.clearSelection();
+      else this.reset();
+      const session: Session = {
+         editor,
+         version: editor.document.version,
+         position,
+         selected,
+         source: sameList ? last.source : {},
+         tasks: new Set(),
+      };
       this.current = session;
       session.timer = setTimeout(() => {
          void this.translate(session).catch((error) => {
@@ -135,9 +162,23 @@ export class CompletionTranslation implements vscode.Disposable {
       output.appendLine("IntelliSense: " + describeFailure(error));
    }
 
-   private async translate(session: Session): Promise<void> {
-      if (!this.valid(session)) return;
-      const { editor, position, selected } = session;
+   private async readDocuments(session: Session): Promise<CompletionDocument[]> {
+      const { editor, position, selected, source } = session;
+      const csharp = editor.document.languageId === "csharp";
+      if (csharp && (source.resolver || !source.fallback)) {
+         try {
+            source.resolver ??= createCSharpResolver(editor.document, position);
+            if (source.resolver) {
+               const docs = await source.resolver.read(selected);
+               if (docs.length || !this.valid(session)) return docs;
+            }
+         } catch (error) {
+            if (!this.valid(session)) return [];
+            source.resolver?.dispose();
+            source.resolver = undefined;
+            this.logError(error);
+         }
+      }
       const query = (count: number) =>
          vscode.commands.executeCommand<vscode.CompletionList>(
             "vscode.executeCompletionItemProvider",
@@ -146,52 +187,77 @@ export class CompletionTranslation implements vscode.Disposable {
             undefined,
             count,
          );
-      // Roslyn 需要原始列表缓存来延迟解析右侧文档。反复查询会淘汰它，
-      // 因此同一轮 C# 补全只查询一次，切换候选时也复用未完成的请求。
-      const csharp = editor.document.languageId === "csharp";
-      if (csharp) session.csharpList ??= query(resolveLimit);
-      const list = await (session.csharpList ?? query(0));
-      if (!this.valid(session) || !list) return;
-      let item = findCompletion(list.items, selected);
-      if (!item) return;
-      const initial = item.documentation;
-      if (!csharp && !(typeof initial === "string" ? initial : initial?.value)?.trim()) {
-         const index = list.items.indexOf(item);
-         if (index >= resolveLimit) return;
-         const resolved = await query(index + 1);
-         if (!this.valid(session) || !resolved) return;
-         item = findCompletion(resolved.items, selected);
-         if (!item) return;
+      // 兼容旧版 C# 扩展。每轮只取一次，避免淘汰原生详情使用的服务端缓存。
+      if (csharp) source.fallback ??= query(resolveLimit);
+      const list = await (source.fallback ?? query(0));
+      if (!this.valid(session) || !list) return [];
+      let items = findCompletions(list.items, selected);
+      if (!csharp) {
+         let count = 0;
+         for (const item of items) {
+            const doc = item.documentation;
+            if ((typeof doc === "string" ? doc : doc?.value)?.trim()) continue;
+            const index = list.items.indexOf(item);
+            if (index < resolveLimit) count = Math.max(count, index + 1);
+         }
+         if (count) {
+            const resolved = await query(count);
+            if (!this.valid(session) || !resolved) return [];
+            items = findCompletions(resolved.items, selected);
+         }
       }
-      const doc = item.documentation;
-      const text = typeof doc === "string" ? doc : doc?.value;
-      if (!text?.trim()) return;
-      const { contents, key } = new TranslatableContentAnalyzer([new vscode.Hover(text)]).invoke();
-      const mode = normalizeTranslationMode(this.config.getSelect("translationMode"));
-      if (!hasTranslatableContent(contents, mode)) return;
-      const cacheKey = this.config.getCacheKey(key, mode);
-      let translated = await this.cache.get(cacheKey);
+      return items.map((item) => ({
+         label: typeof item.label === "string" ? item.label : item.label.label,
+         text: typeof item.documentation === "string" ? item.documentation : (item.documentation?.value ?? ""),
+      }));
+   }
+
+   private async translate(session: Session): Promise<void> {
       if (!this.valid(session)) return;
+      const docs = await this.readDocuments(session);
+      if (!this.valid(session)) return;
+      const groups = groupDocuments(docs, session.editor.document.languageId === "csharp");
+      const sections = await Promise.allSettled(
+         [...groups].map(async ([text, labels]) => {
+            const translated = await this.translateBody(session, text);
+            if (!translated) return;
+            const heading = new vscode.MarkdownString().appendText([...labels].join(" / "));
+            return heading.appendMarkdown("\n\n" + translated).value;
+         }),
+      );
+      if (!this.valid(session)) return;
+      const rendered: string[] = [];
+      for (const section of sections) {
+         if (section.status === "rejected") this.logError(section.reason);
+         else if (section.value) rendered.push(section.value);
+      }
+      if (!rendered.length) return;
+      const result = rendered.join("\n\n---\n\n");
+      session.hover = new vscode.Hover(new vscode.MarkdownString(result), session.selected.range);
+      await vscode.commands.executeCommand("editor.action.showHover", { focus: "noAutoFocus" });
+   }
+
+   private async translateBody(session: Session, text: string): Promise<string | undefined> {
+      const { contents } = new TranslatableContentAnalyzer([new vscode.Hover(text)]).invoke();
+      const mode = normalizeTranslationMode(this.config.getSelect("translationMode"));
+      const plan = this.translations.prepare(contents, mode);
+      if (!plan) return;
+      let translated = this.translations.cached(plan);
       if (translated === undefined) {
          const trace = new TranslationTrace(this.config.getSelect("translationTool"));
          trace.mode = mode;
          trace.cache = "miss";
          trace.step("prepare");
-         session.task = this.status.track(AggregationTranslation(contents, this.config, this.ollama, trace));
+         const task = this.translations.start(plan, trace);
+         session.tasks.add(task);
          try {
-            translated = await session.task.promise;
+            translated = await task.promise;
          } finally {
-            session.task = undefined;
+            session.tasks.delete(task);
          }
-         if (!this.valid(session) || !translated.trim()) return;
+         if (!this.valid(session)) return;
          output.appendLine("IntelliSense: " + trace.summary(translated.trim() === text.trim() ? "unchanged" : "success"));
-         void this.cache.set(cacheKey, translated).catch(this.logError);
       }
-      if (!translated.trim() || translated.trim() === text.trim()) return;
-      const label = item.label;
-      const markdown = new vscode.MarkdownString().appendText(typeof label === "string" ? label : label.label);
-      markdown.appendMarkdown("\n\n" + translated);
-      session.hover = new vscode.Hover(markdown, selected.range);
-      await vscode.commands.executeCommand("editor.action.showHover", { focus: "noAutoFocus" });
+      if (translated.trim() && translated.trim() !== text.trim()) return translated;
    }
 }

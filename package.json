@@ -2,7 +2,7 @@
    "name": "floating-translation",
    "displayName": "Floating Translation",
    "description": "%extension.description%",
-   "version": "0.1.0",
+   "version": "0.2.1",
    "publisher": "zeco",
    "icon": "resources/ft_logo.png",
    "license": "SEE LICENSE IN LICENSE",
@@ -118,7 +118,9 @@
                   "type": "boolean",
                   "default": false,
                   "scope": "application",
-                  "tags": ["experimental"],
+                  "tags": [
+                     "experimental"
+                  ],
                   "description": "%configuration.translateCompletions.description%",
                   "order": -5
                },

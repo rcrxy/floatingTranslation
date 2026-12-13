@@ -10,7 +10,7 @@ import type {
    TriggerModifier,
 } from "../@types/TranslationConfiguration";
 import { normalizePositiveInteger } from "./ConcurrentRequestExecutor";
-import { createTranslationCacheKey, defaultTranslationCacheCount } from "./TranslationCache";
+import { createTranslationCacheNamespace, defaultTranslationCacheCount } from "./TranslationCache";
 
 type CredentialName = "aliyunAccessKeyId" | "aliyunAccessKeySecret" | "baiduAppId" | "baiduAppKey" | "openAiCompatibleApiKey";
 type GeneralPlatformCredentialName = Exclude<CredentialName, "openAiCompatibleApiKey">;
@@ -135,10 +135,9 @@ export class ConfigTool {
       };
    }
 
-   public getCacheKey(contentKey: string, translationMode: TranslationMode): string {
+   public getCacheNamespace(translationMode: TranslationMode): string {
       const translationTool = this.getSelect("translationTool");
       const context = {
-         contentKey,
          translationTool,
          translationMode,
          sourceLanguage: this.getSelect("sourceLanguage") || "auto",
@@ -146,7 +145,7 @@ export class ConfigTool {
       };
       if (translationTool === "ollama") {
          const { endpoint, model } = this.getOllamaConfiguration();
-         return createTranslationCacheKey({
+         return createTranslationCacheNamespace({
             ...context,
             endpoint,
             model,
@@ -154,14 +153,14 @@ export class ConfigTool {
          });
       }
       if (translationTool === "openaiCompatible") {
-         return createTranslationCacheKey({
+         return createTranslationCacheNamespace({
             ...context,
             endpoint: this.getSelect("openAiCompatibleEndpoint"),
             model: this.getSelect("openAiCompatibleModel"),
             ...this.getModelConfiguration(translationMode),
          });
       }
-      return createTranslationCacheKey(context);
+      return createTranslationCacheNamespace(context);
    }
 
    /** 直接读取普通用户设置，不对凭据字段执行存储路由。 */

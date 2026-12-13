@@ -1,11 +1,8 @@
 import * as vscode from "vscode";
 import type { TranslationTask } from "./@types/TranslationTask";
-import type { TranslationStatus } from "./TranslationStatus";
-import { AggregationTranslation, hasTranslatableContent } from "./AggregationTranslation";
-import type { OllamaLifecycle } from "./modules/OllamaLifecycle";
+import type { TranslationService } from "./TranslationService";
 import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
 import { output } from "./Utils/output";
-import { TranslationCache } from "./Utils/TranslationCache";
 import { describeFailure } from "./Utils/TranslationFailure";
 import { TranslationTrace } from "./Utils/TranslationTrace";
 import { TranslatableContentAnalyzer } from "./Utils/TranslatableContentAnalyzer";
@@ -35,9 +32,7 @@ export class SignatureTranslation implements vscode.SignatureHelpProvider, vscod
 
    public constructor(
       private readonly config: ConfigTool,
-      private readonly cache: TranslationCache,
-      private readonly ollama: OllamaLifecycle,
-      private readonly status: TranslationStatus,
+      private readonly translations: TranslationService,
    ) {}
 
    public setEnabled(enabled: boolean): void {
@@ -282,36 +277,36 @@ export class SignatureTranslation implements vscode.SignatureHelpProvider, vscod
       if (!text?.trim()) return;
       const { contents, key } = new TranslatableContentAnalyzer([new vscode.Hover(text)]).invoke();
       const mode = normalizeTranslationMode(this.config.getSelect("translationMode"));
-      if (!hasTranslatableContent(contents, mode)) return;
-      const cacheKey = this.config.getCacheKey(key, mode);
-      keys.add(cacheKey);
-      let translated = await this.cache.get(cacheKey);
+      const plan = this.translations.prepare(contents, mode);
+      if (!plan) return;
+      // 这里按完整内容管理展示任务。同一正文可由不同签名各自还原。
+      keys.add(key);
+      let translated = this.translations.cached(plan);
       if (stale()) return;
       if (translated === undefined) {
-         if (Date.now() < (this.retryAfter.get(cacheKey) ?? 0)) return;
-         let task = this.pending.get(cacheKey);
+         if (Date.now() < (this.retryAfter.get(key) ?? 0)) return;
+         let task = this.pending.get(key);
          if (!task) {
             const trace = new TranslationTrace(this.config.getSelect("translationTool"));
             trace.mode = mode;
             trace.cache = "miss";
             trace.step("prepare");
-            task = this.status.track(AggregationTranslation(contents, this.config, this.ollama, trace));
-            this.pending.set(cacheKey, task);
+            task = this.translations.start(plan, trace);
+            this.pending.set(key, task);
             void task.promise
                .then((result) => {
-                  if (this.pending.get(cacheKey) !== task) return;
+                  if (this.pending.get(key) !== task) return;
                   output.appendLine(
                      "Signature Help: " + trace.summary(result.trim() === text.trim() ? "unchanged" : "success"),
                   );
-                  if (result.trim()) return this.cache.set(cacheKey, result);
                })
                .catch((error) => {
-                  if (this.pending.get(cacheKey) !== task) return;
-                  this.retryAfter.set(cacheKey, Date.now() + retryDelayMs);
+                  if (this.pending.get(key) !== task) return;
+                  this.retryAfter.set(key, Date.now() + retryDelayMs);
                   output.appendLine("Signature Help: " + trace.summary("failed", describeFailure(error)));
                })
                .finally(() => {
-                  if (this.pending.get(cacheKey) === task) this.pending.delete(cacheKey);
+                  if (this.pending.get(key) === task) this.pending.delete(key);
                });
          }
          translated = await task.promise.catch(() => undefined);

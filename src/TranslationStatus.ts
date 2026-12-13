@@ -135,7 +135,7 @@ export class TranslationStatus implements vscode.Disposable {
       this.render();
    }
 
-   public track(task: TranslationTask): TranslationTask {
+   public track<T>(task: TranslationTask<T>): TranslationTask<T> {
       this.active++;
       this.render();
       let finished = false;

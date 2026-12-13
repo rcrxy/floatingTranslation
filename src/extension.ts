@@ -3,6 +3,8 @@ import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
 import { output, outputChannelName } from "./Utils/output";
 import { TranslationCache } from "./Utils/TranslationCache";
 import { createModifierReader, loadWindowsKeyState } from "./Utils/ModifierState";
+import { translateBatch } from "./AggregationTranslation";
+import { TranslationService } from "./TranslationService";
 import { CompletionTranslation } from "./CompletionTranslation";
 import { SignatureTranslation } from "./SignatureTranslation";
 import { TranslationStatus } from "./TranslationStatus";
@@ -60,8 +62,13 @@ export function activate(context: vscode.ExtensionContext): void {
    let ollamaConfig = readOllama();
    ollama.configure(ollamaConfig, true);
    const status = new TranslationStatus();
-   const completions = new CompletionTranslation(configTool, translationCache, ollama, status);
-   const signatures = new SignatureTranslation(configTool, translationCache, ollama, status);
+   const translations = new TranslationService(
+      translationCache,
+      (mode) => configTool.getCacheNamespace(mode),
+      (texts, trace) => status.track(translateBatch(texts, configTool, ollama, trace)),
+   );
+   const completions = new CompletionTranslation(configTool, translations);
+   const signatures = new SignatureTranslation(configTool, translations);
    context.subscriptions.push(
       status,
       signatures,
@@ -74,7 +81,7 @@ export function activate(context: vscode.ExtensionContext): void {
    const invalidateHover = registerHoverTranslation(
       context,
       configTool,
-      translationCache,
+      translations,
       readModifier,
       ollama,
       status,

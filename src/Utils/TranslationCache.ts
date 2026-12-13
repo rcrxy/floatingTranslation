@@ -6,10 +6,9 @@ import type { ModelParameters, TranslationMode } from "../@types/TranslationConf
 export const defaultTranslationCacheCount = 300;
 
 const cacheStorageKey = "floatingTranslation.translationCache";
-const cacheVersion = 1;
+const cacheVersion = 2;
 
 export interface TranslationCacheContext {
-   readonly contentKey: string;
    readonly translationTool: string;
    readonly translationMode: TranslationMode;
    readonly sourceLanguage: string;
@@ -31,13 +30,12 @@ interface TranslationCacheState {
    order: string[];
 }
 
-/** 根据原始 Hover 摘要和影响译文的配置生成不含原文的缓存键。 */
-export function createTranslationCacheKey(context: TranslationCacheContext): string {
+/** 每次分析仅计算一次服务配置摘要，供所有请求片段共用。 */
+export function createTranslationCacheNamespace(context: TranslationCacheContext): string {
    // 内置提示词可能随扩展更新而变化。与请求共用生成逻辑，只对最终生效的内容做摘要。
    const usesPrompt = context.translationTool === "ollama" || context.translationTool === "openaiCompatible";
    const keyInput = {
       version: cacheVersion,
-      contentKey: context.contentKey,
       translationTool: context.translationTool,
       translationMode: context.translationMode,
       sourceLanguage: context.sourceLanguage,
@@ -58,7 +56,11 @@ export function createTranslationCacheKey(context: TranslationCacheContext): str
    return createHash("sha256").update(JSON.stringify(keyInput), "utf8").digest("hex");
 }
 
-/** 将最终译文保存在当前工作区，并按最近使用顺序淘汰旧条目。 */
+export function createTranslationCacheKey(namespace: string, text: string): string {
+   return createHash("sha256").update(namespace).update("\0").update(text).digest("hex");
+}
+
+/** 将译文片段保存在当前工作区，并按最近使用顺序淘汰旧条目。 */
 export class TranslationCache {
    private state: TranslationCacheState;
    private writeQueue: Promise<boolean> = Promise.resolve(true);
@@ -71,39 +73,48 @@ export class TranslationCache {
       this.state = readCacheState(memento);
    }
 
+   public getMany(keys: readonly string[]): (string | undefined)[] {
+      const trimmed = this.trimToCapacity(this.readMaxCacheCount());
+      const hits = new Set<string>();
+      const values = keys.map((key) => {
+         const value = this.state.entries[key];
+         if (value !== undefined) {
+            hits.delete(key);
+            hits.add(key);
+         }
+         return value;
+      });
+      const order = this.state.order;
+      const moved = [...hits].some((key, i) => order[order.length - hits.size + i] !== key);
+      if (moved) this.state.order = [...order.filter((key) => !hits.has(key)), ...hits];
+      if (moved || trimmed) void this.persist();
+      return values;
+   }
+
    public async get(key: string): Promise<string | undefined> {
-      let changed = this.trimToCapacity(this.readMaxCacheCount());
-      const value = this.state.entries[key];
-
-      if (value !== undefined) {
-         changed = this.touch(key) || changed;
-      }
-
-      if (changed) {
-         await this.persist();
-      }
-
-      return value;
+      return this.getMany([key])[0];
    }
 
-   public async set(key: string, translatedText: string): Promise<boolean> {
-      this.state.entries[key] = translatedText;
-      this.state.order = this.state.order.filter((entryKey) => entryKey !== key);
-      this.state.order.push(key);
+   public async update(entries: ReadonlyMap<string, string | undefined>): Promise<boolean> {
+      if (!entries.size) return true;
+      this.state.order = this.state.order.filter((key) => !entries.has(key));
+      for (const [key, value] of entries) {
+         if (value === undefined) delete this.state.entries[key];
+         else {
+            this.state.entries[key] = value;
+            this.state.order.push(key);
+         }
+      }
       this.trimToCapacity(this.readMaxCacheCount());
-
       return this.persist();
    }
 
-   public async delete(key: string): Promise<boolean> {
-      if (!Object.prototype.hasOwnProperty.call(this.state.entries, key)) {
-         return true;
-      }
+   public set(key: string, translatedText: string): Promise<boolean> {
+      return this.update(new Map([[key, translatedText]]));
+   }
 
-      delete this.state.entries[key];
-      this.state.order = this.state.order.filter((entryKey) => entryKey !== key);
-
-      return this.persist();
+   public delete(key: string): Promise<boolean> {
+      return this.update(new Map([[key, undefined]]));
    }
 
    public async trim(): Promise<boolean> {
@@ -118,18 +129,6 @@ export class TranslationCache {
       this.state = createEmptyCacheState();
 
       return this.persist();
-   }
-
-   private touch(key: string): boolean {
-      const index = this.state.order.indexOf(key);
-
-      if (index === this.state.order.length - 1) {
-         return false;
-      }
-
-      this.state.order.splice(index, 1);
-      this.state.order.push(key);
-      return true;
    }
 
    private trimToCapacity(maxCacheCount: number): boolean {
