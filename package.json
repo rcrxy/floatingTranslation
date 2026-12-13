@@ -91,6 +91,18 @@
          {
             "command": "floatingTranslation.toggleAutoTranslation",
             "key": "ctrl+alt+shift+t"
+         },
+         {
+            "command": "floatingTranslation.navigateSignature",
+            "key": "up",
+            "args": "previous",
+            "when": "floatingTranslation.signatureNavigation && editorTextFocus && parameterHintsVisible && parameterHintsMultipleSignatures && !suggestWidgetVisible"
+         },
+         {
+            "command": "floatingTranslation.navigateSignature",
+            "key": "down",
+            "args": "next",
+            "when": "floatingTranslation.signatureNavigation && editorTextFocus && parameterHintsVisible && parameterHintsMultipleSignatures && !suggestWidgetVisible"
          }
       ],
       "configuration": [

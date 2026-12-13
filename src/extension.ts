@@ -3,6 +3,7 @@ import { ConfigTool, normalizeTranslationMode } from "./Utils/ConfigTool";
 import { output, outputChannelName } from "./Utils/output";
 import { TranslationCache } from "./Utils/TranslationCache";
 import { createModifierReader, loadWindowsKeyState } from "./Utils/ModifierState";
+import { SignatureTranslation } from "./SignatureTranslation";
 import { registerHoverTranslation } from "./HoverTranslation";
 import { describeFailure } from "./Utils/TranslationFailure";
 import { OllamaLifecycle } from "./modules/OllamaLifecycle";
@@ -56,7 +57,15 @@ export function activate(context: vscode.ExtensionContext): void {
       configTool.getSelect("translationTool") === "ollama" ? configTool.getOllamaConfiguration() : undefined;
    let ollamaConfig = readOllama();
    ollama.configure(ollamaConfig, true);
-   const invalidateHover = registerHoverTranslation(context, configTool, translationCache, readModifier, ollama);
+   const signatures = new SignatureTranslation(configTool, translationCache, ollama);
+   context.subscriptions.push(signatures);
+   const invalidateHover = registerHoverTranslation(context, configTool, translationCache, readModifier, ollama, (enabled) =>
+      signatures.setEnabled(enabled),
+   );
+   const invalidateTranslations = () => {
+      invalidateHover();
+      signatures.reset();
+   };
 
    // 输入框只负责收集凭据，实际存储位置由 ConfigTool 根据用户设置决定。
    const configureCredentialsCommand = vscode.commands.registerCommand("floatingTranslation.configureCredentials", async () => {
@@ -214,7 +223,7 @@ export function activate(context: vscode.ExtensionContext): void {
    });
 
    const clearWorkspaceCacheCommand = vscode.commands.registerCommand("floatingTranslation.clearWorkspaceCache", async () => {
-      invalidateHover();
+      invalidateTranslations();
 
       const persisted = await translationCache.clear();
 
@@ -261,7 +270,7 @@ export function activate(context: vscode.ExtensionContext): void {
             "credentialStorage",
          ].some(affects)
       ) {
-         invalidateHover();
+         invalidateTranslations();
       }
 
       if (event.affectsConfiguration("floating-translation.maxCacheCount")) {
@@ -275,7 +284,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
    });
    const secretChangeSubscription = context.secrets.onDidChange(() => {
-      invalidateHover();
+      invalidateTranslations();
    });
 
    context.subscriptions.push(
