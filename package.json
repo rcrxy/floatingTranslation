@@ -118,6 +118,7 @@
                   "type": "boolean",
                   "default": false,
                   "scope": "application",
+                  "tags": ["experimental"],
                   "description": "%configuration.translateCompletions.description%",
                   "order": -5
                },

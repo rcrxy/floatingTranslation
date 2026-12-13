@@ -12,7 +12,7 @@ export class TranslationStatus implements vscode.Disposable {
    private readonly hover = { label: vscode.l10n.t("Auto translation"), description: vscode.l10n.t("Hover documentation") };
    private readonly signatures = { label: vscode.l10n.t("Translate overloads"), description: vscode.l10n.t("Parameter hints") };
    private readonly completions = {
-      label: vscode.l10n.t("Translate completions"),
+      label: vscode.l10n.t("Translate completions (Experimental)"),
       description: vscode.l10n.t("IntelliSense documentation"),
    };
    private readonly changes = new vscode.EventEmitter<"hover" | "signatures" | "completions">();
