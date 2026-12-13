@@ -1,12 +1,7 @@
-/** 并发请求执行器使用的时间源。 */
-export interface RequestScheduler {
-   readonly now: () => number;
-   readonly wait: (milliseconds: number) => Promise<void>;
-}
+import type { RequestLimiter } from "../Utils/ConcurrentRequestExecutor";
 
-/** 并发请求执行器的可选限速、时间源和终止配置。 */
+/** 同一平台共享限流器，每个批次独立终止。 */
 export interface ConcurrentRequestOptions {
-   readonly requestsPerSecond?: number;
-   readonly scheduler?: RequestScheduler;
+   readonly limiter?: RequestLimiter;
    readonly signal?: AbortSignal;
 }

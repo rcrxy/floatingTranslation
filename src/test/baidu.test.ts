@@ -2,6 +2,28 @@ import * as assert from "node:assert/strict";
 import { BaiduTranslation } from "../modules/baidu";
 
 suite("BaiduTranslation", () => {
+   test("QPS 为 1 时两个独立适配器的请求至少间隔一秒", async function () {
+      this.timeout(5000);
+      const starts: number[] = [];
+      const fetchImplementation = async () => {
+         starts.push(performance.now());
+         return Response.json({ trans_result: [{ dst: "译文" }] });
+      };
+      const options = {
+         sourceLanguage: "en",
+         targetLanguage: "zh",
+         appId: "test-app-id",
+         appKey: "test-app-key",
+         concurrency: 1,
+      };
+      const signature = new BaiduTranslation(options, fetchImplementation);
+      const parameter = new BaiduTranslation(options, fetchImplementation);
+      await Promise.all([signature.invoke(["Returns the name."]), parameter.invoke(["The lookup key."])]);
+      assert.equal(starts.length, 2);
+      // 限流器计时点在签名与构造请求之前，允许少量处理时间差。
+      assert.ok(starts[1] - starts[0] >= 980);
+   });
+
    test("terminate 中止在途请求并停止后续调度", async () => {
       const startedTexts: string[] = [];
       let requestSignal: AbortSignal | undefined;
