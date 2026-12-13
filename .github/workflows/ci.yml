@@ -2,13 +2,8 @@ name: CI
 
 on:
    push:
-      branches:
-         - main
       tags:
-         - "v*"
-   pull_request:
-      branches:
-         - main
+         - "v[0-9]+.[0-9]+.[0-9]+"
    workflow_dispatch:
 
 permissions:
@@ -21,6 +16,7 @@ concurrency:
 jobs:
    test:
       name: test
+      if: github.event_name == 'workflow_dispatch' || github.event.created
       runs-on: ubuntu-latest
       timeout-minutes: 20
 
@@ -62,7 +58,7 @@ jobs:
 
    package:
       name: build VSIX
-      if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+      if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
       needs: test
       runs-on: windows-latest
       timeout-minutes: 20
@@ -93,7 +89,7 @@ jobs:
 
    release:
       name: upload GitHub Release
-      if: github.ref_type == 'tag'
+      if: github.event_name == 'push'
       needs: package
       runs-on: ubuntu-latest
       timeout-minutes: 10
@@ -124,3 +120,40 @@ jobs:
               else
                 gh release create "$GITHUB_REF_NAME" "$VSIX" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
               fi
+
+   publish:
+      name: Publish to VS Code Marketplace
+      needs: release
+      runs-on: ubuntu-latest
+      timeout-minutes: 10
+
+      steps:
+         - name: Checkout
+           uses: actions/checkout@v6
+           with:
+              persist-credentials: false
+
+         - name: Set up Node.js
+           uses: actions/setup-node@v7
+           with:
+              node-version: 24.x
+              cache: npm
+
+         - name: Install publishing tools
+           run: npm ci --ignore-scripts
+
+         - name: Download VSIX artifact
+           uses: actions/download-artifact@v4
+           with:
+              name: floating-translation-vsix
+              path: dist
+
+         - name: Publish VSIX
+           env:
+              VSCE_PAT: ${{ secrets.VSCE_PAT }}
+           shell: bash
+           run: |
+              : "${VSCE_PAT:?Missing VSCE_PAT repository secret}"
+              VSIX="dist/floating-translation-${GITHUB_REF_NAME#v}.vsix"
+              test -f "$VSIX"
+              ./node_modules/.bin/vsce publish --packagePath "$VSIX" --skip-duplicate
