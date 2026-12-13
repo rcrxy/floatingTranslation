@@ -127,5 +127,8 @@
    "Invalid response structure. Expected a JSON object": "响应结构无效，应为 JSON 对象",
    "Model status unknown: {reason}": "无法确认模型状态，原因是{reason}",
    "Could not read or analyze Hover content": "无法读取或分析悬浮内容",
-   "Hover lookup timed out or returned no result": "查询悬浮内容超时或未返回结果"
+   "Hover lookup timed out or returned no result": "查询悬浮内容超时或未返回结果",
+   "The translation changed inline code": "译文改变了行内代码",
+   "Invalid structured translation response": "结构化译文格式、数量或内容无效",
+   "The translation service does not support structured output": "翻译服务不支持结构化输出"
 }

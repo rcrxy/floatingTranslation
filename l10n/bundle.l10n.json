@@ -127,5 +127,8 @@
    "Invalid response structure. Expected a JSON object": "Invalid response structure. Expected a JSON object",
    "Model status unknown: {reason}": "Model status unknown: {reason}",
    "Could not read or analyze Hover content": "Could not read or analyze Hover content",
-   "Hover lookup timed out or returned no result": "Hover lookup timed out or returned no result"
+   "Hover lookup timed out or returned no result": "Hover lookup timed out or returned no result",
+   "The translation changed inline code": "The translation changed inline code",
+   "Invalid structured translation response": "Invalid structured translation response",
+   "The translation service does not support structured output": "The translation service does not support structured output"
 }

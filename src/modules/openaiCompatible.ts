@@ -1,7 +1,6 @@
 import * as vscode from "vscode";
 import { TranslationFailure, requestJson } from "../Utils/TranslationFailure";
 import type { TranslationProvider } from "../@types/TranslationProvider";
-import { buildTranslationPrompt } from "../Utils/TranslationPrompt";
 import type { OpenAiCompatibleTranslationOptions } from "../@types/TranslationProviderOptions";
 import { getConcurrentRequestCount, mapWithConcurrency, normalizePositiveInteger } from "../Utils/ConcurrentRequestExecutor";
 
@@ -10,6 +9,7 @@ const defaultConcurrency = 3;
 
 interface ChatCompletionMessage {
    readonly content?: unknown;
+   readonly refusal?: unknown;
    /** Ollama 原生 Chat API 使用的思考内容字段。 */
    readonly thinking?: unknown;
    /** 部分 OpenAI 兼容服务使用的推理内容字段。 */
@@ -19,6 +19,7 @@ interface ChatCompletionMessage {
 interface ChatCompletionResponse {
    readonly choices?: readonly {
       readonly message?: ChatCompletionMessage;
+      readonly finish_reason?: string | null;
    }[];
 }
 
@@ -30,6 +31,7 @@ export class OpenAiCompatibleTranslation implements TranslationProvider {
    private readonly apiKey: string;
    private readonly model: string;
    private readonly parameters: OpenAiCompatibleTranslationOptions["parameters"];
+   private readonly schema: OpenAiCompatibleTranslationOptions["schema"];
    private readonly systemPrompt: string;
    private readonly requestTimeoutMilliseconds: number;
    private readonly concurrency: number;
@@ -42,12 +44,8 @@ export class OpenAiCompatibleTranslation implements TranslationProvider {
       this.apiKey = options.apiKey.trim();
       this.model = options.model.trim();
       this.parameters = options.parameters;
-      this.systemPrompt = buildTranslationPrompt(
-         options.translationMode,
-         options.sourceLanguage,
-         options.targetLanguage,
-         options.customPrompt,
-      );
+      this.schema = options.schema;
+      this.systemPrompt = options.prompt;
       this.requestTimeoutMilliseconds = normalizePositiveInteger(
          options.requestTimeoutMilliseconds,
          defaultRequestTimeoutMilliseconds,
@@ -65,7 +63,7 @@ export class OpenAiCompatibleTranslation implements TranslationProvider {
       this.abortController.abort(new Error(vscode.l10n.t("The OpenAI-compatible service request was terminated")));
    }
 
-   /** 使用有限并发逐段翻译，返回结果顺序与输入文本顺序一致。 */
+   /** 结构化模式由调用方传入单个序列化请求，直接模式可传入多个完整文档。 */
    public async invoke(texts: readonly string[]): Promise<string[]> {
       if (!this.apiKey) {
          throw new TranslationFailure(vscode.l10n.t("Configure the OpenAI-compatible service API key first"));
@@ -82,9 +80,7 @@ export class OpenAiCompatibleTranslation implements TranslationProvider {
 
    /** 将单段不可信原文放入独立 user 消息并请求非流式译文。 */
    private async translate(text: string, signal: AbortSignal): Promise<string> {
-      const sourceText = text.trim();
-
-      if (!sourceText) {
+      if (!text.trim()) {
          throw new TranslationFailure(vscode.l10n.t("Text submitted to the OpenAI-compatible service cannot be empty"));
       }
 
@@ -104,10 +100,22 @@ export class OpenAiCompatibleTranslation implements TranslationProvider {
                model: this.model,
                messages: [
                   { role: "system", content: this.systemPrompt },
-                  { role: "user", content: sourceText },
+                  { role: "user", content: text },
                ],
 
                stream: false,
+               ...(this.schema
+                  ? {
+                       response_format: {
+                          type: "json_schema",
+                          json_schema: {
+                             name: "translation",
+                             strict: true,
+                             schema: this.schema,
+                          },
+                       },
+                    }
+                  : {}),
                ...this.parameters?.sampling,
                ...(mode === "default"
                   ? {}
@@ -128,14 +136,20 @@ export class OpenAiCompatibleTranslation implements TranslationProvider {
 
       const message = responseBody.choices?.[0]?.message;
       const content = message?.content;
+      const finishReason = responseBody.choices?.[0]?.finish_reason;
 
-      if (typeof content !== "string" || !content.trim()) {
+      if (
+         typeof content !== "string" ||
+         !content.trim() ||
+         (typeof message?.refusal === "string" && message.refusal.trim()) ||
+         (finishReason !== undefined && finishReason !== null && finishReason !== "stop")
+      ) {
          throw new TranslationFailure(
             vscode.l10n.t("The OpenAI-compatible service response did not contain a valid translation"),
          );
       }
 
-      return content.trim();
+      return content;
    }
 }
 

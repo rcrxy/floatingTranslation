@@ -117,6 +117,7 @@ export class OllamaLifecycle {
       signal: AbortSignal,
       parameters?: ModelParameters,
       trace?: TranslationTrace,
+      schema?: Readonly<Record<string, unknown>>,
    ): Promise<string[]> {
       const session = this.current;
       if (!session) throw this.configurationError ?? new Error(vscode.l10n.t("The translation request was terminated"));
@@ -138,7 +139,7 @@ export class OllamaLifecycle {
             for (const text of texts) {
                combined.throwIfAborted();
                const keepAlive = session.keepAlive;
-               results.push(await session.api.chat(prompt, text, combined, keepAlive, parameters));
+               results.push(await session.api.chat(prompt, text, combined, keepAlive, parameters, schema));
                this.loaded(session, keepAlive);
             }
             return results;

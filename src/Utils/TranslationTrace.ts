@@ -32,7 +32,7 @@ export class TranslationTrace {
    private readonly details: string[] = [];
    private service: string;
    public cache?: "miss" | "refresh";
-   public mode?: TranslationMode;
+   public mode?: TranslationMode | "structured" | "direct";
    public resident?: boolean;
 
    public constructor(

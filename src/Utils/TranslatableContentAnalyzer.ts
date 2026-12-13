@@ -1,3 +1,4 @@
+import type { TranslationMode } from "../@types/TranslationConfiguration";
 import { createHash } from "node:crypto";
 import * as vscode from "vscode";
 import type {
@@ -23,7 +24,7 @@ const listItemPattern = /^ {0,3}(?:[-+*]|\d+[.)])[ \t]+(.*)$/;
 const headingPattern = /^ {0,3}#{1,6}[ \t]+(.*)$/;
 const blockQuotePattern = /^ {0,3}>[ \t]?(.*)$/;
 const definitionPattern = /^ {0,3}\[[^\]]+\]:[ \t]*\S+/;
-const thematicBreakPattern = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/;
+export const thematicBreakPattern = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})$/;
 // 占位符格式固定，便于校验平台回传或本地重建后的标记。
 const placeholderPattern = /\{\{\d{10}:\d{4,}\}\}/g;
 
@@ -109,8 +110,11 @@ export class TranslatableContentAnalyzer {
    public constructor(private readonly hovers: readonly vscode.Hover[]) {}
 
    /** 分析所有 Hover，并生成用于识别展示内容变化的摘要。 */
-   public invoke(): TranslatableContentResult {
-      const contents = this.hovers.map((hover) => this.transitionContent(hover));
+   public invoke(mode: TranslationMode | undefined): TranslatableContentResult {
+      const placeholders = mode === "remotePlaceholders" || mode === "localPlaceholders";
+      const contents = this.hovers.map((hover) =>
+         placeholders ? this.transitionContent(hover) : { sourceText: this.extractSourceText(hover), value: [] },
+      );
       const sourceTexts = contents.map((content) => content.sourceText);
 
       return {

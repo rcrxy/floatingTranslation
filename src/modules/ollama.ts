@@ -8,6 +8,7 @@ import { getConcurrentRequestCount, waitWithSignal } from "../Utils/ConcurrentRe
 
 interface OllamaResponse {
    readonly done?: boolean;
+   readonly done_reason?: string;
    readonly message?: { readonly content?: unknown };
    readonly models?: unknown;
 }
@@ -62,6 +63,7 @@ export class OllamaApi {
       signal: AbortSignal,
       keepAlive: boolean,
       parameters?: ModelParameters,
+      schema?: Readonly<Record<string, unknown>>,
    ): Promise<string> {
       const mode = parameters?.think ?? "off";
       const result = await this.request("chat", signal, {
@@ -74,11 +76,13 @@ export class OllamaApi {
             parameters && Object.values(parameters.sampling).some((value) => value !== undefined)
                ? parameters.sampling
                : undefined,
+         format: schema,
          keep_alive: keepAlive ? "10m" : undefined,
       });
+      if (result.done_reason === "length") throw invalidResponse();
       const content = result.message?.content;
       if (typeof content !== "string" || !content.trim()) throw invalidResponse();
-      return content.trim();
+      return content;
    }
 
    private async request(path: "ps" | "generate" | "chat", signal: AbortSignal, fields?: object): Promise<OllamaResponse> {
@@ -121,6 +125,7 @@ export class OllamaTranslation implements TranslationProvider {
       private readonly prompt: string,
       private readonly parameters?: ModelParameters,
       private readonly trace?: TranslationTrace,
+      private readonly schema?: Readonly<Record<string, unknown>>,
    ) {}
 
    public getConcurrentRequestCount(count: number): number {
@@ -135,10 +140,13 @@ export class OllamaTranslation implements TranslationProvider {
       const signal = this.cancellation.signal;
       signal.throwIfAborted();
       if (!texts.length) return [];
-      const segments = texts.map((text) => text.trim());
-      if (segments.some((text) => !text))
+      const segments = [...texts];
+      if (segments.some((text) => !text.trim()))
          throw new TranslationFailure(vscode.l10n.t("Text submitted to Ollama cannot be empty"));
       // 等待预热时允许当前任务立即取消，后台预热仍由模型会话管理。
-      return waitWithSignal(this.lifecycle.translate(this.prompt, segments, signal, this.parameters, this.trace), signal);
+      return waitWithSignal(
+         this.lifecycle.translate(this.prompt, segments, signal, this.parameters, this.trace, this.schema),
+         signal,
+      );
    }
 }

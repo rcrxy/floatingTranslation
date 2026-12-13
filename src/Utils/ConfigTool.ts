@@ -87,55 +87,27 @@ export class ConfigTool {
    /** 使用扩展专属的加密存储创建配置工具。 */
    public constructor(private readonly secretStorage: vscode.SecretStorage) {}
 
-   /** 读取一次翻译所需的全部配置，返回同一时刻可消费的配置快照。 */
-   public async getAll(): Promise<FloatingTranslationConfiguration> {
+   /** 传统服务只读取本次请求所需的凭据。 */
+   public async getTraditionalConfiguration() {
+      const translationTool = this.getSelect("translationTool");
+      const sourceLanguage = this.getSelect("sourceLanguage") || "auto";
+      const targetLanguage = this.getSelect("targetLanguage") || vscode.env.language;
       const QPS = this.getGeneralPlatformCredentials().QPS;
-      const [
-         translationTool,
-         translationMode,
-         credentialStorage,
-         aliyunAccessKeyId,
-         aliyunAccessKeySecret,
-         baiduAppId,
-         baiduAppKey,
-         openAiCompatibleEndpoint,
-         openAiCompatibleApiKey,
-         openAiCompatibleModel,
-         sourceLanguage,
-         targetLanguage,
-      ] = await this.many([
-         "translationTool",
-         "translationMode",
-         "credentialStorage",
-         "aliyunAccessKeyId",
-         "aliyunAccessKeySecret",
-         "baiduAppId",
-         "baiduAppKey",
-         "openAiCompatibleEndpoint",
-         "openAiCompatibleApiKey",
-         "openAiCompatibleModel",
-         "sourceLanguage",
-         "targetLanguage",
-      ]);
-
-      return {
-         translationTool,
-         translationMode: normalizeTranslationMode(translationMode),
-         credentialStorage: credentialStorage === "secretStorage" ? "secretStorage" : "settings",
-         aliyunAccessKeyId,
-         aliyunAccessKeySecret,
-         baiduAppId,
-         baiduAppKey,
-         QPS,
-         openAiCompatibleEndpoint,
-         openAiCompatibleApiKey,
-         openAiCompatibleModel,
-         sourceLanguage,
-         targetLanguage,
-      };
+      const [id, secret] = await Promise.all(
+         translationTool === "aliyun"
+            ? [this.get("aliyunAccessKeyId"), this.get("aliyunAccessKeySecret")]
+            : [this.get("baiduAppId"), this.get("baiduAppKey")],
+      );
+      return { translationTool, sourceLanguage, targetLanguage, QPS, id, secret };
    }
 
-   public getCacheNamespace(translationMode: TranslationMode): string {
+   public getTranslationMode(): TranslationMode | undefined {
+      const tool = this.getSelect("translationTool");
+      if (tool === "ollama" || tool === "openaiCompatible") return undefined;
+      return normalizeTranslationMode(this.getSelect("translationMode"));
+   }
+
+   public getCacheNamespace(translationMode?: TranslationMode): string {
       const translationTool = this.getSelect("translationTool");
       const context = {
          translationTool,
@@ -149,7 +121,7 @@ export class ConfigTool {
             ...context,
             endpoint,
             model,
-            ...this.getModelConfiguration(translationMode),
+            ...this.getModelConfiguration(),
          });
       }
       if (translationTool === "openaiCompatible") {
@@ -157,7 +129,7 @@ export class ConfigTool {
             ...context,
             endpoint: this.getSelect("openAiCompatibleEndpoint"),
             model: this.getSelect("openAiCompatibleModel"),
-            ...this.getModelConfiguration(translationMode),
+            ...this.getModelConfiguration(),
          });
       }
       return createTranslationCacheNamespace(context);
@@ -174,9 +146,9 @@ export class ConfigTool {
    }
 
    /** 两个 AI 服务共用翻译偏好，连接信息与模型生命周期单独读取。 */
-   public getModelConfiguration(mode: TranslationMode): { customPrompt: string; parameters: ModelParameters } {
+   public getModelConfiguration(): { customPrompt: string; parameters: ModelParameters } {
       const settings = vscode.workspace.getConfiguration("floating-translation.modelParameters");
-      const prompt = vscode.workspace.getConfiguration("floating-translation.prompts").get<unknown>(mode);
+      const prompt = vscode.workspace.getConfiguration(configurationSection).get<unknown>("prompt");
       const number = (key: string) => {
          const value = settings.get<unknown>(key);
          return typeof value === "number" && Number.isFinite(value) ? value : undefined;
@@ -226,11 +198,6 @@ export class ConfigTool {
       }
    }
 
-   /** 并行读取多个配置项；凭据会自动从当前选中的存储读取。 */
-   public async many(names: readonly ConfigurationName[]): Promise<string[]> {
-      return Promise.all(names.map((name) => this.get(name)));
-   }
-
    /** 按当前存储模式写入配置，两种存储中的凭据互不修改。 */
    public async set(name: ConfigurationName, value: string): Promise<void> {
       const normalizedValue = value.trim();
@@ -270,7 +237,7 @@ export class ConfigTool {
    }
 
    /** 根据配置项类型和当前存储模式选择实际读取位置。 */
-   private async get(name: ConfigurationName): Promise<string> {
+   public async get(name: ConfigurationName): Promise<string> {
       if (credentialNames.has(name) && this.getCredentialStorage() === "secretStorage") {
          return (await this.secretStorage.get(credentialSecretKeys[name as CredentialName]))?.trim() ?? "";
       }
