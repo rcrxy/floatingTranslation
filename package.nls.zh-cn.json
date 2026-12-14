@@ -31,6 +31,7 @@
    "configuration.ollamaConfiguration.title": "Ollama",
    "configuration.ollamaConfiguration.endpoint.description": "HTTP(S) 基础地址，不含 API 路径。",
    "configuration.ollamaConfiguration.model.description": "已安装的模型名称，可包含标签。",
+   "configuration.ollamaConfiguration.contextLength.description": "模型上下文长度（`num_ctx`），默认为 4096 个 token。设为 `null` 使用 Ollama 默认值。增大上下文可能占用更多内存或显存。",
    "configuration.ollamaConfiguration.warmupOnStartup.description": "扩展启动时异步加载模型。",
    "configuration.ollamaConfiguration.keepAlive.description": "加载或使用后每 2 分钟续期一次，保活 10 分钟，会持续占用内存。",
    "configuration.translationTool.description": "当前使用的翻译平台。",

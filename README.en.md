@@ -104,6 +104,7 @@ Start Ollama and select an installed model. No API key is required. The first tr
 | --- | --- | --- |
 | `floating-translation.ollamaConfiguration.endpoint` | `http://localhost:11434` | HTTP(S) base URL. The extension appends the API paths. |
 | `floating-translation.ollamaConfiguration.model` | `""` | Required installed model name, optionally including a tag. |
+| `floating-translation.ollamaConfiguration.contextLength` | `4096` | Context window size (`num_ctx`) in tokens. Enter a positive integer or set to `null` for the Ollama default. Larger windows may require more RAM or VRAM. Changing this setting may reload the model. |
 | `floating-translation.ollamaConfiguration.warmupOnStartup` | `false` | Preload asynchronously on activation. Enabling this takes effect on the next activation. |
 | `floating-translation.ollamaConfiguration.keepAlive` | `false` | Renew after warmup or the first successful translation. Cache hits trigger neither loading nor renewal. |
 

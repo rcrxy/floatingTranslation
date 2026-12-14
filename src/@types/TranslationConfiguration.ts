@@ -20,6 +20,7 @@ export interface ModelParameters {
 }
 
 export interface OllamaConfiguration {
+   readonly contextLength?: number;
    readonly endpoint: string;
    readonly model: string;
    readonly warmupOnStartup: boolean;

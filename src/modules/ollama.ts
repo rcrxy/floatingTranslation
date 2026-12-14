@@ -24,6 +24,7 @@ export function normalizeBase(value: string): string {
 export class OllamaApi {
    public readonly endpoint: string;
    public readonly model: string;
+   public readonly contextLength?: number;
 
    public constructor(
       config: OllamaConfiguration,
@@ -31,6 +32,7 @@ export class OllamaApi {
    ) {
       this.endpoint = normalizeBase(config.endpoint);
       this.model = config.model;
+      this.contextLength = config.contextLength;
       if (!this.model) throw new TranslationFailure(vscode.l10n.t("Configure the Ollama model first"));
    }
 
@@ -49,8 +51,13 @@ export class OllamaApi {
       });
    }
 
+   private options(parameters?: ModelParameters) {
+      const options = { ...parameters?.sampling, num_ctx: this.contextLength };
+      return Object.values(options).some((value) => value !== undefined) ? options : undefined;
+   }
+
    public async load(signal: AbortSignal, keepAlive: boolean): Promise<void> {
-      await this.request("generate", signal, { keep_alive: keepAlive ? "10m" : undefined });
+      await this.request("generate", signal, { keep_alive: keepAlive ? "10m" : undefined, options: this.options() });
    }
 
    public async unload(signal: AbortSignal): Promise<void> {
@@ -72,10 +79,7 @@ export class OllamaApi {
             { role: "user", content: text },
          ],
          think: mode === "default" ? undefined : mode === "off" ? false : mode === "on" ? true : mode,
-         options:
-            parameters && Object.values(parameters.sampling).some((value) => value !== undefined)
-               ? parameters.sampling
-               : undefined,
+         options: this.options(parameters),
          format: schema,
          keep_alive: keepAlive ? "10m" : undefined,
       });

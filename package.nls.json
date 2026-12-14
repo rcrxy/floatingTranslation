@@ -31,6 +31,7 @@
    "configuration.ollamaConfiguration.title": "Ollama",
    "configuration.ollamaConfiguration.endpoint.description": "HTTP(S) base URL without an API path.",
    "configuration.ollamaConfiguration.model.description": "Installed model name, including any tag.",
+   "configuration.ollamaConfiguration.contextLength.description": "Context window (`num_ctx`) in tokens. Defaults to 4096. Set to `null` to use the Ollama default. Larger windows may require more RAM or VRAM.",
    "configuration.ollamaConfiguration.warmupOnStartup.description": "Load the model asynchronously at extension startup.",
    "configuration.ollamaConfiguration.keepAlive.description": "Renew a 10-minute lease every 2 minutes after loading or use. Consumes memory.",
    "configuration.translationTool.description": "The translation service currently in use.",

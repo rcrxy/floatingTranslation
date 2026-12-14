@@ -1,3 +1,9 @@
+## [0.3.1] - 2026-12-14
+
+### Added
+
+- Configurable Ollama context length for model loading, translation, and keep-alive requests. Defaults to 4096 tokens.
+
 ## [0.0.7] - 2026-08-15
 
 ### Added

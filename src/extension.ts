@@ -287,6 +287,7 @@ export function activate(context: vscode.ExtensionContext): void {
          affects("translationTool") ||
          previous?.endpoint !== ollamaConfig?.endpoint ||
          previous?.model !== ollamaConfig?.model ||
+         previous?.contextLength !== ollamaConfig?.contextLength ||
          (service === "openaiCompatible" &&
             (affects("openAiCompatibleConfiguration.endpoint") || affects("openAiCompatibleConfiguration.model")));
       if (modelChanged) ai.reset();

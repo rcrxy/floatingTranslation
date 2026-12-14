@@ -2,7 +2,7 @@
    "name": "floating-translation",
    "displayName": "Floating Translation",
    "description": "%extension.description%",
-   "version": "0.3.0",
+   "version": "0.3.1",
    "publisher": "zeco",
    "icon": "resources/ft_logo.png",
    "license": "SEE LICENSE IN LICENSE",
@@ -372,19 +372,30 @@
                   "scope": "application",
                   "order": 2
                },
+               "floating-translation.ollamaConfiguration.contextLength": {
+                  "type": [
+                     "integer",
+                     "null"
+                  ],
+                  "default": 4096,
+                  "minimum": 1,
+                  "scope": "application",
+                  "markdownDescription": "%configuration.ollamaConfiguration.contextLength.description%",
+                  "order": 3
+               },
                "floating-translation.ollamaConfiguration.warmupOnStartup": {
                   "type": "boolean",
                   "default": false,
                   "description": "%configuration.ollamaConfiguration.warmupOnStartup.description%",
                   "scope": "application",
-                  "order": 3
+                  "order": 4
                },
                "floating-translation.ollamaConfiguration.keepAlive": {
                   "type": "boolean",
                   "default": false,
                   "description": "%configuration.ollamaConfiguration.keepAlive.description%",
                   "scope": "application",
-                  "order": 4
+                  "order": 5
                }
             }
          },

@@ -57,7 +57,14 @@ export class OllamaLifecycle {
       }
 
       const old = this.current;
-      if (old && config && api && old.api.endpoint === api.endpoint && old.api.model === api.model) {
+      if (
+         old &&
+         config &&
+         api &&
+         old.api.endpoint === api.endpoint &&
+         old.api.model === api.model &&
+         old.api.contextLength === api.contextLength
+      ) {
          if (old.keepAlive !== config.keepAlive) {
             old.keepAlive = config.keepAlive;
             this.stopTimer(old);
