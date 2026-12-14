@@ -288,6 +288,7 @@ export function activate(context: vscode.ExtensionContext): void {
          previous?.endpoint !== ollamaConfig?.endpoint ||
          previous?.model !== ollamaConfig?.model ||
          previous?.contextLength !== ollamaConfig?.contextLength ||
+         previous?.useMmap !== ollamaConfig?.useMmap ||
          (service === "openaiCompatible" &&
             (affects("openAiCompatibleConfiguration.endpoint") || affects("openAiCompatibleConfiguration.model")));
       if (modelChanged) ai.reset();

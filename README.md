@@ -105,6 +105,7 @@ Floating Translation 在 VS Code 的悬浮窗口（Hover）和参数提示（Sig
 | `floating-translation.ollamaConfiguration.endpoint` | `http://localhost:11434` | HTTP(S) 基础地址，扩展自动追加 API 路径。 |
 | `floating-translation.ollamaConfiguration.model` | `""` | 必填，使用已安装的模型名称，可带标签。 |
 | `floating-translation.ollamaConfiguration.contextLength` | `4096` | 上下文窗口大小（`num_ctx`），填写正整数，单位为 token。设为 `null` 使用 Ollama 默认值。增大窗口可能占用更多内存或显存，修改后可能重新加载模型。 |
+| `floating-translation.ollamaConfiguration.useMmap` | `null` | 加载模型时是否使用内存映射（`use_mmap`）。`null` 由 Ollama 决定，`true` 启用，`false` 禁用。修改后可能重新加载模型。 |
 | `floating-translation.ollamaConfiguration.warmupOnStartup` | `false` | 扩展激活时异步预加载。运行中开启该选项在下次激活时生效。 |
 | `floating-translation.ollamaConfiguration.keepAlive` | `false` | 预加载成功或首次实际翻译成功后持续续期。缓存命中不会触发加载或续期。 |
 

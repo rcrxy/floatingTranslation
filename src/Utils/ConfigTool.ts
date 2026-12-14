@@ -166,6 +166,7 @@ export class ConfigTool {
    public getOllamaConfiguration(): OllamaConfiguration {
       const settings = vscode.workspace.getConfiguration("floating-translation.ollamaConfiguration");
       const contextLength = settings.get<unknown>("contextLength");
+      const useMmap = settings.get<unknown>("useMmap");
       const text = (key: string, fallback = "") => {
          const value = settings.get<unknown>(key);
          return typeof value === "string" ? value.trim() : fallback;
@@ -174,6 +175,7 @@ export class ConfigTool {
          endpoint: text("endpoint", "http://localhost:11434"),
          model: text("model"),
          contextLength: contextLength === null ? undefined : normalizePositiveInteger(contextLength, 4096),
+         useMmap: typeof useMmap === "boolean" ? useMmap : undefined,
          warmupOnStartup: settings.get("warmupOnStartup") === true,
          keepAlive: settings.get("keepAlive") === true,
       };

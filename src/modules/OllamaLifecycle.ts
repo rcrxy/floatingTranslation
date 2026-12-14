@@ -63,7 +63,8 @@ export class OllamaLifecycle {
          api &&
          old.api.endpoint === api.endpoint &&
          old.api.model === api.model &&
-         old.api.contextLength === api.contextLength
+         old.api.contextLength === api.contextLength &&
+         old.api.useMmap === api.useMmap
       ) {
          if (old.keepAlive !== config.keepAlive) {
             old.keepAlive = config.keepAlive;

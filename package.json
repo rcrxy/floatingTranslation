@@ -383,19 +383,34 @@
                   "markdownDescription": "%configuration.ollamaConfiguration.contextLength.description%",
                   "order": 3
                },
+               "floating-translation.ollamaConfiguration.useMmap": {
+                  "type": [
+                     "boolean",
+                     "null"
+                  ],
+                  "enum": [
+                     null,
+                     true,
+                     false
+                  ],
+                  "default": null,
+                  "scope": "application",
+                  "markdownDescription": "%configuration.ollamaConfiguration.useMmap.description%",
+                  "order": 4
+               },
                "floating-translation.ollamaConfiguration.warmupOnStartup": {
                   "type": "boolean",
                   "default": false,
                   "description": "%configuration.ollamaConfiguration.warmupOnStartup.description%",
                   "scope": "application",
-                  "order": 4
+                  "order": 5
                },
                "floating-translation.ollamaConfiguration.keepAlive": {
                   "type": "boolean",
                   "default": false,
                   "description": "%configuration.ollamaConfiguration.keepAlive.description%",
                   "scope": "application",
-                  "order": 5
+                  "order": 6
                }
             }
          },

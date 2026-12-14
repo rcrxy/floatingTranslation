@@ -3,6 +3,7 @@
 ### Added
 
 - Configurable Ollama context length for model loading, translation, and keep-alive requests. Defaults to 4096 tokens.
+- Optional memory mapping (`use_mmap`) for Ollama model loading. Ollama decides by default.
 
 ## [0.0.7] - 2026-08-15
 

@@ -25,6 +25,7 @@ export class OllamaApi {
    public readonly endpoint: string;
    public readonly model: string;
    public readonly contextLength?: number;
+   public readonly useMmap?: boolean;
 
    public constructor(
       config: OllamaConfiguration,
@@ -33,6 +34,7 @@ export class OllamaApi {
       this.endpoint = normalizeBase(config.endpoint);
       this.model = config.model;
       this.contextLength = config.contextLength;
+      this.useMmap = config.useMmap;
       if (!this.model) throw new TranslationFailure(vscode.l10n.t("Configure the Ollama model first"));
    }
 
@@ -52,7 +54,7 @@ export class OllamaApi {
    }
 
    private options(parameters?: ModelParameters) {
-      const options = { ...parameters?.sampling, num_ctx: this.contextLength };
+      const options = { ...parameters?.sampling, num_ctx: this.contextLength, use_mmap: this.useMmap };
       return Object.values(options).some((value) => value !== undefined) ? options : undefined;
    }
 
