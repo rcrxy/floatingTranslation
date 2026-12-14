@@ -266,6 +266,7 @@ suite("Ollama", () => {
       const key = createTranslationCacheNamespace(base);
       const toggled = { ...config, keepAlive: false, warmupOnStartup: true };
       assert.equal(key, createTranslationCacheNamespace({ ...base, ...toggled }));
+      assert.notEqual(key, createTranslationCacheNamespace({ ...base, contextLength: 8192 }));
       for (const field of ["endpoint", "model", "customPrompt"]) {
          assert.notEqual(key, createTranslationCacheNamespace({ ...base, [field]: "different" }));
       }
@@ -341,6 +342,52 @@ suite("Ollama", () => {
       assert.equal(manager.state, "unloaded");
       assert.equal(timers.length, 0);
       assert.equal(calls.length, 2);
+   });
+
+   test("预热、翻译和续期共用上下文长度，切换和清空设置后更新请求", async () => {
+      const { manager, calls, timers, provider } = fixture();
+      manager.configure({ ...config, contextLength: 8192, warmupOnStartup: true }, true);
+      await flush();
+      assert.deepEqual(calls[1].body?.options, { num_ctx: 8192 });
+      await new OllamaTranslation(manager, customPrompt, { sampling: { top_p: 0 }, think: "off" }).invoke(["one"]);
+      assert.deepEqual(calls.at(-1)?.body?.options, { num_ctx: 8192, top_p: 0 });
+      timers.at(-1)!.run();
+      await flush();
+      assert.deepEqual(calls.at(-1)?.body?.options, { num_ctx: 8192 });
+      manager.configure({ ...config, contextLength: 4096 });
+      await provider.invoke(["two"]);
+      assert.deepEqual(calls.at(-1)?.body?.options, { num_ctx: 4096 });
+      manager.configure(config);
+      await provider.invoke(["three"]);
+      assert.ok(!("options" in calls.at(-1)!.body!));
+      await manager.shutdown();
+      for (const { body } of calls) {
+         if (body?.keep_alive === 0) assert.ok(!("options" in body));
+      }
+   });
+
+   test("内存映射支持显式关闭、开启和恢复服务端默认值", async () => {
+      const { manager, calls, timers, provider } = fixture();
+      const settings = { ...config, contextLength: 4096 };
+      manager.configure({ ...settings, useMmap: false, warmupOnStartup: true }, true);
+      await flush();
+      const options = { num_ctx: 4096, use_mmap: false };
+      assert.deepEqual(calls[1].body?.options, options);
+      await provider.invoke(["one"]);
+      assert.deepEqual(calls.at(-1)?.body?.options, options);
+      timers.at(-1)!.run();
+      await flush();
+      assert.deepEqual(calls.at(-1)?.body?.options, options);
+      manager.configure({ ...settings, useMmap: true });
+      await provider.invoke(["two"]);
+      assert.deepEqual(calls.at(-1)?.body?.options, { num_ctx: 4096, use_mmap: true });
+      manager.configure(settings);
+      await provider.invoke(["three"]);
+      assert.deepEqual(calls.at(-1)?.body?.options, { num_ctx: 4096 });
+      await manager.shutdown();
+      for (const { body } of calls) {
+         if (body?.keep_alive === 0) assert.ok(!("options" in body));
+      }
    });
 
    test("仅翻译携带设置的采样参数，预热与释放不携带模型参数", async () => {

@@ -15,6 +15,7 @@ export interface TranslationCacheContext {
    readonly targetLanguage: string;
    readonly endpoint?: string;
    readonly model?: string;
+   readonly contextLength?: number;
    readonly customPrompt?: string;
    readonly parameters?: ModelParameters;
 }
@@ -43,6 +44,7 @@ export function createTranslationCacheNamespace(context: TranslationCacheContext
       parameters: context.parameters,
       endpoint: context.endpoint,
       model: context.model,
+      contextLength: context.contextLength,
       protocol: usesPrompt ? [structuredInstruction, directInstruction] : undefined,
       customPrompt: usesPrompt
          ? buildTranslationPrompt(context.sourceLanguage, context.targetLanguage, context.customPrompt ?? "")
